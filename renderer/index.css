@@ -5,7 +5,6 @@
   --glass: rgba(20, 20, 24, 0.45);
   --glass-strong: rgba(24, 24, 28, 0.82);
   --glass-border: rgba(255, 255, 255, 0.14);
-  --thumb-height: 12vh;
   --thumb-gap: 1.2vh;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
@@ -298,13 +297,8 @@ svg {
   padding: 1vh 0;
   overflow: hidden;
   border-radius: 10px;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 4%,
-    #000 96%,
-    transparent
-  );
+  /* Thumbnails are sized from this width (cqw). */
+  container-type: inline-size;
 }
 
 #history-viewport:focus-visible {
@@ -314,6 +308,8 @@ svg {
 #history-strip {
   display: flex;
   gap: var(--thumb-gap);
+  /* Room for the active thumbnail's ring and shadow when it sits at either end of the strip. */
+  padding: 0 var(--thumb-gap);
   width: max-content;
   transition: transform 450ms var(--ease);
   will-change: transform;
@@ -322,16 +318,21 @@ svg {
 .history-thumbnail {
   position: relative;
   flex: 0 0 auto;
-  width: calc(var(--thumb-height) * 16 / 9);
-  height: var(--thumb-height);
+  /* Seven thumbnails fill the viewport: the strip's two end paddings plus six gaps between them. */
+  width: calc((100cqw - 8 * var(--thumb-gap)) / 7);
+  aspect-ratio: 16 / 9;
   padding: 0;
   border: none;
   border-radius: 8px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.08);
   cursor: pointer;
-  opacity: 0.6;
+  opacity: 0.85;
   transform: scale(0.92);
+  /* A faint ring and soft shadow so the image edge doesn't cut hard against the backdrop. */
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.35);
   transition:
     opacity 300ms ease,
     transform 300ms var(--ease),
@@ -339,7 +340,7 @@ svg {
 }
 
 .history-thumbnail:hover {
-  opacity: 0.9;
+  opacity: 0.95;
 }
 
 .history-thumbnail img {
