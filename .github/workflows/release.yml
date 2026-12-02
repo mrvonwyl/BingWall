@@ -125,7 +125,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Bump version and tag
-        run: npm version ${{ needs.version.outputs.version }} -m "chore(release): v%s"
+        run: |
+          npm version ${{ needs.version.outputs.version }} -m "chore(release): v%s"
 
       - name: Download installers
         uses: actions/download-artifact@v7
