@@ -11,6 +11,7 @@ const sampleResponse: HPImageArchiveResponse = {
   images: [
     {
       startdate: '20260810',
+      fullstartdate: '202608100700',
       urlbase: '/th?id=OHR.Sample_EN-US1234567890',
       copyright: 'Sample copyright (© Someone)',
       copyrightlink: 'https://www.bing.com/search?q=sample',
@@ -45,18 +46,39 @@ describe('toStoredMetadata', () => {
   it('splits the description out of the copyright attribution and formats the date', () => {
     const entry = {
       ...sampleResponse.images[0],
-      startdate: '20260816',
+      startdate: '20260815',
+      fullstartdate: '202608152300',
       title: 'Where swans started a legend',
       copyright: 'Ruins of Ross Errilly Friary, County Galway, Ireland (© Maria Janus/Shutterstock)',
     };
 
-    expect(toStoredMetadata(entry)).toEqual({
+    expect(toStoredMetadata(entry, 'en-GB')).toEqual({
       date: '2026-08-16',
       title: 'Where swans started a legend',
       description: 'Ruins of Ross Errilly Friary, County Galway, Ireland',
       copyright: '© Maria Janus/Shutterstock',
       copyrightlink: entry.copyrightlink,
     });
+  });
+});
+
+describe('toStoredMetadata date', () => {
+  it("dates a de-DE image by the day in Germany, where it went live at midnight", () => {
+    const entry = { ...sampleResponse.images[0], startdate: '20261201', fullstartdate: '202612012300' };
+
+    expect(toStoredMetadata(entry, 'de-DE').date).toBe('2026-12-02');
+  });
+
+  it('dates a ja-JP image by the day in Japan, where it went live at midnight', () => {
+    const entry = { ...sampleResponse.images[0], startdate: '20261202', fullstartdate: '202612021500' };
+
+    expect(toStoredMetadata(entry, 'ja-JP').date).toBe('2026-12-03');
+  });
+
+  it("falls back to Bing's startdate when fullstartdate is malformed", () => {
+    const entry = { ...sampleResponse.images[0], startdate: '20261201', fullstartdate: 'garbage' };
+
+    expect(toStoredMetadata(entry, 'de-DE').date).toBe('2026-12-01');
   });
 });
 

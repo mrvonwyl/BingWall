@@ -37,6 +37,8 @@ export type RunDailyUpdateResult = {
 export type ImageJob = {
   metadata: StoredImageMetadata;
   downloaded: boolean;
+  // Downloaded over a stored image of the same date that turned out to be a different one.
+  replacedStored: boolean;
   // Resolves with the image's path once it is on disk.
   landed: Promise<string>;
 };

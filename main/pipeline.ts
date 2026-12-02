@@ -14,18 +14,20 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   const { signal } = deps;
   const images = await fetchBingImages(deps.fetchImpl, deps.market, signal);
   signal?.throwIfAborted();
-  const newestMetadata = toStoredMetadata(images[0]);
+  const newestMetadata = toStoredMetadata(images[0], deps.market);
   const resolution = deps.resolutionOverride ?? 'UHD';
 
   const stored = await deps.readMetadata(deps.dataFolder);
   signal?.throwIfAborted();
-  const existingDates = new Set(stored.map((entry) => entry.date));
+  // A stored date whose title differs from Bing's holds another image, e.g. one stored under Bing's UTC date
+  // before images were dated by their market's day, so it is downloaded again.
+  const storedTitles = new Map(stored.map((entry) => [entry.date, entry.title]));
 
   // Every download starts at once; each image lands on disk independently.
   const jobs: ImageJob[] = images.map((entry) => {
-    const metadata = toStoredMetadata(entry);
-    if (existingDates.has(metadata.date) && !deps.replaceExisting) {
-      return { metadata, downloaded: false, landed: Promise.resolve(path.join(deps.dataFolder, `${metadata.date}.jpg`)) };
+    const metadata = toStoredMetadata(entry, deps.market);
+    if (storedTitles.get(metadata.date) === metadata.title && !deps.replaceExisting) {
+      return { metadata, downloaded: false, replacedStored: false, landed: Promise.resolve(path.join(deps.dataFolder, `${metadata.date}.jpg`)) };
     }
     const landed = untilAborted(downloadImage(deps.fetchImpl, buildImageUrl(entry, resolution), signal), signal).then(
       (data) => {
@@ -33,7 +35,8 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
         return deps.saveImage(deps.dataFolder, metadata.date, data);
       },
     );
-    return { metadata, downloaded: true, landed };
+    const replacedStored = storedTitles.has(metadata.date) && storedTitles.get(metadata.date) !== metadata.title;
+    return { metadata, downloaded: true, replacedStored, landed };
   });
 
   // Handles every download's outcome from the start, so none counts as unhandled while the target is chosen.
@@ -110,16 +113,18 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
 
 // With daily auto-refresh on, the newest image. With it off, nothing changes unless the stored files are
 // being replaced (a market switch): then the selected date's new image, or the newest if that date isn't
-// among the new market's images.
+// among the new market's images. A selected date whose stored image turned out to be a different one is
+// re-applied too, so the desktop shows what the selection now holds.
 async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<ImageJob | undefined> {
   if (deps.dailyAutoRefresh) {
     return jobs[0];
   }
-  if (!deps.replaceExisting) {
-    return undefined;
-  }
   const state = await deps.readState(deps.dataFolder);
-  return jobs.find((job) => job.metadata.date === state?.selectedDate) ?? jobs[0];
+  const selected = jobs.find((job) => job.metadata.date === state?.selectedDate);
+  if (!deps.replaceExisting) {
+    return selected?.replacedStored ? selected : undefined;
+  }
+  return selected ?? jobs[0];
 }
 
 // The stored history with this run's downloads upserted, capped at the retention limit. A failed date drops

@@ -43,6 +43,15 @@ describe('writeSettings + readSettings', () => {
     expect(result).toEqual({ dailyAutoRefresh: false, resolutionOverride: 'UHD', market: 'en-US', startMinimized: true, searchEngine: 'google' });
   });
 
+  it('keeps the ja-JP market', async () => {
+    tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-settings-'));
+
+    await writeSettings(tempFolder, { dailyAutoRefresh: true, resolutionOverride: null, market: 'ja-JP', startMinimized: true, searchEngine: 'google' });
+    const result = await readSettings(tempFolder);
+
+    expect(result.market).toBe('ja-JP');
+  });
+
   it('replaces the dropped de-CH market with de-DE, keeping the other values', async () => {
     tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-settings-'));
     await fs.writeFile(
