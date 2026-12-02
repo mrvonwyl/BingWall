@@ -6,6 +6,9 @@
   --glass-strong: rgba(24, 24, 28, 0.82);
   --glass-border: rgba(255, 255, 255, 0.14);
   --thumb-gap: 1.2vh;
+  /* Distance from the window edges to the info, the toolbar, the gallery arrows and thumbnails. */
+  --edge-y: 4vh;
+  --edge-x: 3vw;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
@@ -95,8 +98,8 @@ svg {
 
 #wallpaper-info {
   position: absolute;
-  top: 4vh;
-  left: 3vw;
+  top: var(--edge-y);
+  left: var(--edge-x);
   max-width: min(42vw, 640px);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
   user-select: text;
@@ -176,8 +179,8 @@ svg {
 
 #toolbar {
   position: absolute;
-  top: 4vh;
-  right: 3vw;
+  top: var(--edge-y);
+  right: var(--edge-x);
   display: flex;
   gap: 0.5rem;
 }
@@ -238,7 +241,7 @@ svg {
 
 #toasts {
   position: absolute;
-  top: 4vh;
+  top: var(--edge-y);
   left: 50%;
   display: flex;
   flex-direction: column;
@@ -279,11 +282,13 @@ svg {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 3.5vh;
+  /* The viewport's vertical padding puts the thumbnails' bottom edge at --edge-y. */
+  --viewport-padding-y: 1vh;
+  bottom: calc(var(--edge-y) - var(--viewport-padding-y));
   display: flex;
   align-items: center;
   gap: 0.75vw;
-  padding: 0 1.5vw;
+  padding: 0 var(--edge-x);
   isolation: isolate;
 }
 
@@ -299,7 +304,7 @@ svg {
   z-index: -1;
   top: -6vh;
   right: 0;
-  bottom: -3.5vh;
+  bottom: calc(var(--viewport-padding-y) - var(--edge-y));
   left: 0;
   pointer-events: none;
   background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.5));
@@ -309,7 +314,7 @@ svg {
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: 1vh 0;
+  padding: var(--viewport-padding-y) 0;
   overflow: hidden;
   border-radius: 10px;
   /* Thumbnails are sized from this width (cqw). */
