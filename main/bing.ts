@@ -3,7 +3,6 @@ import type {
   FetchImpl,
   HPImageArchiveResponse,
   ImageResolution,
-  Market,
   StoredImageMetadata,
 } from './bing.models.js';
 
@@ -17,25 +16,6 @@ export async function fetchBingImages(fetchImpl: FetchImpl, market: string, sign
 
   const body = (await response.json()) as HPImageArchiveResponse;
   return body.images;
-}
-
-// de-CH is not a documented Bing market, so it falls back to de-DE if it ever comes back empty.
-const FALLBACK_MARKETS: Partial<Record<Market, Market>> = {
-  'de-CH': 'de-DE',
-};
-
-export async function fetchBingImagesWithFallback(
-  fetchImpl: FetchImpl,
-  market: Market,
-  signal?: AbortSignal,
-): Promise<BingImageEntry[]> {
-  const primary = await fetchBingImages(fetchImpl, market, signal);
-  const fallback = FALLBACK_MARKETS[market];
-  if (primary.length > 0 || !fallback) {
-    return primary;
-  }
-
-  return fetchBingImages(fetchImpl, fallback, signal);
 }
 
 export function buildImageUrl(entry: BingImageEntry, resolution: ImageResolution): string {

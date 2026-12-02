@@ -39,7 +39,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 ## Functional requirements
 
 ### Image acquisition
-- Fetch Bing's daily image metadata via the `HPImageArchive` endpoint, market `de-CH` primary, `de-DE` fallback, requesting the last 8 entries (`n=8`)
+- Fetch Bing's daily image metadata via the `HPImageArchive` endpoint for the selected market (`de-DE` by default), requesting the last 8 entries (`n=8`). There is no fallback market
 - Resolve the best-fit image resolution based on the primary display (auto-detected via Electron's `screen` API), defaulting toward UHD/4K, with a manual override available in settings
 - Download the resolved image and store it locally
 
@@ -81,5 +81,6 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 ## Open questions / risks
 
-- `de-CH` is not a documented Bing market; needs verification that it returns valid data before relying on it as primary (fallback to `de-DE` mitigates this)
+- Resolved (checked against the live API on 2026-12-02): `de-CH` is not a Bing market. Bing doesn't reject it: it serves the generic rest-of-world feed (`_ROW` image IDs, every title `Info`, English copyright text), just as it does for a made-up market such as `xx-XX`. Since that feed is never empty, a `de-CH` → `de-DE` fallback would never trigger. `de-CH` was dropped and `de-DE` is the default; a stored `de-CH` setting is read as `de-DE`
+- The endpoint returns `desc: null` in every market checked, so the description shown comes from the `copyright` text, not a separate field
 - Unsigned installer will trigger Windows SmartScreen warnings on install/update — accepted tradeoff for a personal tool

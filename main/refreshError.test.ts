@@ -14,9 +14,9 @@ describe('describePartialDownloadFailure', () => {
 
 describe('describeRefreshError', () => {
   it('labels HTTP-status errors as a Bing API error', () => {
-    const result = describeRefreshError(new Error('HPImageArchive request failed for market de-CH: HTTP 500'));
+    const result = describeRefreshError(new Error('HPImageArchive request failed for market de-DE: HTTP 500'));
 
-    expect(result).toBe('Bing API error: HPImageArchive request failed for market de-CH: HTTP 500');
+    expect(result).toBe('Bing API error: HPImageArchive request failed for market de-DE: HTTP 500');
   });
 
   it('says Windows rejected the wallpaper, with its error code', () => {

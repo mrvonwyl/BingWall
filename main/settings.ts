@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { MARKETS } from './bing.models.js';
 import { DEFAULT_SETTINGS, type Settings, type SettingsUpdate, type SettingsUpdater } from './settings.models.js';
 
 // Settings are changed from more than one place (the settings pane, an explicit selection turning daily
@@ -33,7 +34,9 @@ export function readSettingsInOrder(folder: string): Promise<Settings> {
 export async function readSettings(folder: string): Promise<Settings> {
   try {
     const raw = await fs.readFile(path.join(folder, 'settings.json'), 'utf-8');
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
+    const settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
+    // A market Bing doesn't serve, such as the dropped de-CH, falls back to the default market.
+    return MARKETS.includes(settings.market) ? settings : { ...settings, market: DEFAULT_SETTINGS.market };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) {
       return DEFAULT_SETTINGS;

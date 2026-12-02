@@ -3,7 +3,6 @@ import {
   buildImageUrl,
   downloadImage,
   fetchBingImages,
-  fetchBingImagesWithFallback,
   toStoredMetadata,
 } from './bing.js';
 import type { HPImageArchiveResponse } from './bing.models.js';
@@ -23,63 +22,14 @@ const sampleResponse: HPImageArchiveResponse = {
 describe('fetchBingImages', () => {
   it('fetches the HPImageArchive endpoint for the given market and returns its images', async () => {
     const fetchImpl = vi.fn(async (url: string) => {
-      expect(url).toContain('mkt=de-CH');
+      expect(url).toContain('mkt=de-DE');
       expect(url).toContain('n=8');
       return { ok: true, status: 200, json: async () => sampleResponse, arrayBuffer: async () => new ArrayBuffer(0) };
     });
 
-    const images = await fetchBingImages(fetchImpl, 'de-CH');
+    const images = await fetchBingImages(fetchImpl, 'de-DE');
 
     expect(images).toEqual(sampleResponse.images);
-  });
-});
-
-describe('fetchBingImagesWithFallback', () => {
-  it('falls back to de-DE when de-CH returns no images', async () => {
-    const fetchImpl = vi.fn(async (url: string) => {
-      if (url.includes('mkt=de-CH')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ images: [] }),
-          arrayBuffer: async () => new ArrayBuffer(0),
-        };
-      }
-
-      expect(url).toContain('mkt=de-DE');
-      return { ok: true, status: 200, json: async () => sampleResponse, arrayBuffer: async () => new ArrayBuffer(0) };
-    });
-
-    const images = await fetchBingImagesWithFallback(fetchImpl, 'de-CH');
-
-    expect(images).toEqual(sampleResponse.images);
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
-  it('uses de-CH images directly when available', async () => {
-    const fetchImpl = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => sampleResponse,
-      arrayBuffer: async () => new ArrayBuffer(0),
-    }));
-
-    const images = await fetchBingImagesWithFallback(fetchImpl, 'de-CH');
-
-    expect(images).toEqual(sampleResponse.images);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-  });
-
-  it('fetches the selected market without a fallback when it has none', async () => {
-    const fetchImpl = vi.fn(async (url: string) => {
-      expect(url).toContain('mkt=en-GB');
-      return { ok: true, status: 200, json: async () => ({ images: [] }), arrayBuffer: async () => new ArrayBuffer(0) };
-    });
-
-    const images = await fetchBingImagesWithFallback(fetchImpl, 'en-GB');
-
-    expect(images).toEqual([]);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
 

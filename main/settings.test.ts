@@ -8,7 +8,7 @@ describe('readSettings', () => {
   it('returns the default settings when no settings file exists yet', async () => {
     const result = await readSettings('C:\\fake\\Pictures\\BingWallpapers');
 
-    expect(result).toEqual({ dailyAutoRefresh: true, resolutionOverride: null, market: 'de-CH', startMinimized: true });
+    expect(result).toEqual({ dailyAutoRefresh: true, resolutionOverride: null, market: 'de-DE', startMinimized: true });
   });
 });
 
@@ -42,6 +42,19 @@ describe('writeSettings + readSettings', () => {
 
     expect(result).toEqual({ dailyAutoRefresh: false, resolutionOverride: 'UHD', market: 'en-US', startMinimized: true });
   });
+
+  it('replaces the dropped de-CH market with de-DE, keeping the other values', async () => {
+    tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-settings-'));
+    await fs.writeFile(
+      path.join(tempFolder, 'settings.json'),
+      JSON.stringify({ dailyAutoRefresh: false, resolutionOverride: 'UHD', market: 'de-CH', startMinimized: false }),
+      'utf-8',
+    );
+
+    const result = await readSettings(tempFolder);
+
+    expect(result).toEqual({ dailyAutoRefresh: false, resolutionOverride: 'UHD', market: 'de-DE', startMinimized: false });
+  });
 });
 
 describe('updateSettings', () => {
@@ -55,7 +68,7 @@ describe('updateSettings', () => {
 
   it('runs concurrent updates one after another, so none undoes another', async () => {
     tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-settings-'));
-    await writeSettings(tempFolder, { dailyAutoRefresh: true, resolutionOverride: null, market: 'de-CH', startMinimized: true });
+    await writeSettings(tempFolder, { dailyAutoRefresh: true, resolutionOverride: null, market: 'de-DE', startMinimized: true });
 
     const [market, autoRefresh] = await Promise.all([
       updateSettings(tempFolder, (current) => ({ ...current, market: 'en-GB' })),
@@ -63,7 +76,7 @@ describe('updateSettings', () => {
     ]);
 
     expect(market).toEqual({
-      previous: { dailyAutoRefresh: true, resolutionOverride: null, market: 'de-CH', startMinimized: true },
+      previous: { dailyAutoRefresh: true, resolutionOverride: null, market: 'de-DE', startMinimized: true },
       next: { dailyAutoRefresh: true, resolutionOverride: null, market: 'en-GB', startMinimized: true },
     });
     expect(autoRefresh?.next).toEqual({ dailyAutoRefresh: false, resolutionOverride: null, market: 'en-GB', startMinimized: true });

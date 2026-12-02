@@ -19,6 +19,6 @@ export type SettingsUpdater = (current: Settings) => Settings | null;
 export const DEFAULT_SETTINGS: Settings = {
   dailyAutoRefresh: true,
   resolutionOverride: null,
-  market: 'de-CH',
+  market: 'de-DE',
   startMinimized: true,
 };
