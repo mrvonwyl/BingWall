@@ -1,4 +1,5 @@
 import "./index.models.js";
+import { stripOffset } from "./gallery.js";
 import type {
   HistoryItemPayload,
   RefreshResultPayload,
@@ -179,17 +180,11 @@ function centerSelection(animate: boolean): void {
   const stripEl = byId("history-strip");
   const active = stripEl.children[selectedIndex] as HTMLElement | undefined;
 
-  const viewportWidth = viewportEl.clientWidth;
-  const stripWidth = stripEl.scrollWidth;
-  let offset: number;
-
-  if (stripWidth <= viewportWidth || !active) {
-    offset = (viewportWidth - stripWidth) / 2;
-  } else {
-    const centered =
-      viewportWidth / 2 - (active.offsetLeft + active.offsetWidth / 2);
-    offset = Math.min(0, Math.max(viewportWidth - stripWidth, centered));
-  }
+  const offset = stripOffset({
+    viewportWidth: viewportEl.clientWidth,
+    stripWidth: stripEl.scrollWidth,
+    activeCenter: active && active.offsetLeft + active.offsetWidth / 2,
+  });
 
   stripEl.style.transition = animate ? "" : "none";
   stripEl.style.transform = `translateX(${offset}px)`;
