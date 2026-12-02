@@ -7,14 +7,13 @@ function actions(): TrayMenuActions {
     open: vi.fn(),
     refresh: vi.fn(),
     openFolder: vi.fn(),
-    setLaunchOnLogin: vi.fn(),
     downloadUpdate: vi.fn(),
     quit: vi.fn(),
   };
 }
 
 function input(overrides: Partial<TrayMenuInput> = {}): TrayMenuInput {
-  return { launchOnLogin: false, availableUpdate: null, actions: actions(), ...overrides };
+  return { availableUpdate: null, actions: actions(), ...overrides };
 }
 
 const labels = (template: ReturnType<typeof buildTrayMenuTemplate>) =>
@@ -37,20 +36,8 @@ describe('buildTrayMenuTemplate', () => {
       'Refresh now',
       'Open wallpaper folder',
       '---',
-      'Launch on login',
-      '---',
       'Quit',
     ]);
-  });
-
-  it('shows "Launch on login" as a checkbox with its current state, and passes the new state on', () => {
-    const menu = input({ launchOnLogin: true });
-
-    const item = buildTrayMenuTemplate(menu).find((entry) => entry.label === 'Launch on login')!;
-    item.click?.({ checked: false } as never, undefined, {} as never);
-
-    expect(item).toMatchObject({ type: 'checkbox', checked: true });
-    expect(menu.actions.setLaunchOnLogin).toHaveBeenCalledWith(false);
   });
 
   it('offers a known update before Quit, opening its release page', () => {

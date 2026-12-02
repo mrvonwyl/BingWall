@@ -440,6 +440,16 @@ async function renderSettings(): Promise<void> {
     void update({ dailyAutoRefresh: checkbox.checked });
   });
 
+  const launchOnLoginCheckbox = byId<HTMLInputElement>(
+    "launch-on-login-checkbox",
+  );
+  launchOnLoginCheckbox.checked = await window.bingwall.getLaunchOnLogin();
+  launchOnLoginCheckbox.addEventListener("change", async () => {
+    launchOnLoginCheckbox.checked = await window.bingwall.setLaunchOnLogin(
+      launchOnLoginCheckbox.checked,
+    );
+  });
+
   // Read only at startup, so a change takes effect on the next start.
   startMinimizedCheckbox.addEventListener("change", () => {
     void update({ startMinimized: startMinimizedCheckbox.checked });
