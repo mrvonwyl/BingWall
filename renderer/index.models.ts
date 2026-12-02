@@ -20,11 +20,15 @@ export type ImageResolution = '1024x768' | '1280x720' | '1366x768' | '1920x1080'
 
 export type Market = 'en-US' | 'en-GB' | 'de-DE';
 
+export type SearchEngine = 'google' | 'bing' | 'duckduckgo' | 'ecosia' | 'brave';
+
 export type Settings = {
   dailyAutoRefresh: boolean;
   resolutionOverride: ImageResolution | null;
   market: Market;
   startMinimized: boolean;
+  // What the location and credit links search with.
+  searchEngine: SearchEngine;
 };
 
 export type RefreshResultPayload =

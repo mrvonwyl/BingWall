@@ -1,10 +1,16 @@
 import type { ImageResolution, Market } from './bing.models.js';
 
+// The engines the location and credit links can search with.
+export const SEARCH_ENGINES = ['google', 'bing', 'duckduckgo', 'ecosia', 'brave'] as const;
+
+export type SearchEngine = (typeof SEARCH_ENGINES)[number];
+
 export type Settings = {
   dailyAutoRefresh: boolean;
   resolutionOverride: ImageResolution | null;
   market: Market;
   startMinimized: boolean;
+  searchEngine: SearchEngine;
 };
 
 // The settings as they were before an update and as it wrote them.
@@ -21,4 +27,5 @@ export const DEFAULT_SETTINGS: Settings = {
   resolutionOverride: null,
   market: 'de-DE',
   startMinimized: true,
+  searchEngine: 'google',
 };

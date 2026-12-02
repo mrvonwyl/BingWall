@@ -155,12 +155,15 @@ svg {
   color: var(--text-muted);
 }
 
+/* The location and the credit search for themselves; see renderSearchLinks. */
+#wallpaper-description a,
 #wallpaper-copyright a {
   color: inherit;
   text-decoration: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.35);
 }
 
+#wallpaper-description a:hover,
 #wallpaper-copyright a:hover {
   color: var(--text);
 }
