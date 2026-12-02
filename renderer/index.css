@@ -284,10 +284,25 @@ svg {
   align-items: center;
   gap: 0.75vw;
   padding: 0 1.5vw;
+  isolation: isolate;
 }
 
 #history[hidden] {
   display: none;
+}
+
+/* A dark band behind the gallery, over the wallpaper, for a little more contrast. It runs from
+   above the thumbnails to the window's bottom edge; #history's isolation keeps it above the backdrop. */
+#history::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -6vh;
+  right: 0;
+  bottom: -3.5vh;
+  left: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.5));
 }
 
 #history-viewport {
