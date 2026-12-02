@@ -1,8 +1,8 @@
 # Environment
 
-This project is developed on **Windows 11** using **PowerShell 7** exclusively. There is **no Bash** available in this environment — do not suggest or use Bash/POSIX shell syntax (e.g. `ln -s`, `chmod`, `grep`, `export VAR=`, `&&`-chained Unix commands assuming Unix tools, heredocs, etc.). Use PowerShell equivalents instead.
+This project is developed on **Windows 11** with **PowerShell 7** and on **macOS** with **zsh**. Use the shell of the OS you are running on: PowerShell syntax on Windows, POSIX syntax on macOS. Development stays native on both: no WSL.
 
-This also means: no WSL. Do not suggest moving development or execution into WSL.
+npm scripts and files under `scripts/` must run on both OSes: branch on `process.platform` inside a TypeScript script rather than writing OS-specific shell into `package.json`. The one exception is `build:mac`, which only ever runs on macOS.
 
 # Code conventions
 

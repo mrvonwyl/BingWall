@@ -58,6 +58,8 @@ export type BingWallAPI = {
   chooseDataFolder: () => Promise<string | null>;
   relocateDataFolder: (newFolder: string) => Promise<string>;
   downloadWallpaper: (date: string) => Promise<string | null>;
+  // process.platform of the app, for platform-specific hints.
+  platform: string;
 };
 
 declare global {

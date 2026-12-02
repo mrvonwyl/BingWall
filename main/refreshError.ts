@@ -4,12 +4,14 @@ import { ApplyFailedError } from './applier/applierHost.js';
 const HTTP_STATUS_PATTERN = /HTTP \d+/;
 
 // The banner text for a failed apply. History selection and every refresh share it.
-function describeApplyError(outcome: ApplierError, fallback: string): string {
+function describeApplyError(outcome: ApplierError, fallback: string, platform: NodeJS.Platform): string {
   switch (outcome.error) {
-    case 'os-rejected':
+    case 'os-rejected': {
+      const os = platform === 'darwin' ? 'macOS' : 'Windows';
       return outcome.code === undefined
-        ? 'Windows rejected the wallpaper.'
-        : `Windows rejected the wallpaper (error ${outcome.code}).`;
+        ? `${os} rejected the wallpaper.`
+        : `${os} rejected the wallpaper (error ${outcome.code}).`;
+    }
     case 'applier-unavailable':
       return (
         "BingWall's wallpaper helper isn't working, so the wallpaper wasn't changed. " +
@@ -27,9 +29,9 @@ export function describePartialDownloadFailure(failedDates: string[]): string {
   return `Some images failed to download, so these days are missing from history: ${failedDates.join(', ')}.`;
 }
 
-export function describeRefreshError(error: unknown): string {
+export function describeRefreshError(error: unknown, platform: NodeJS.Platform = process.platform): string {
   if (error instanceof ApplyFailedError) {
-    return describeApplyError(error.outcome, error.message);
+    return describeApplyError(error.outcome, error.message, platform);
   }
   if (error instanceof Error) {
     if (HTTP_STATUS_PATTERN.test(error.message)) {

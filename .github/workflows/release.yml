@@ -15,15 +15,30 @@ on:
 permissions:
   contents: write
 
+# Both installers are built at the bumped version first; the version commit, the tag and the release
+# are only pushed once both builds have passed, so a failed build leaves nothing behind.
 jobs:
-  release:
-    runs-on: windows-latest
+  version:
+    runs-on: ubuntu-latest
     if: github.actor == 'mrvonwyl'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+
+      - name: Compute the bumped version
+        id: version
+        run: |
+          version=$(npm version ${{ inputs.bump }} --no-git-tag-version)
+          echo "version=${version#v}" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -40,44 +55,99 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Set the version
+        run: npm version ${{ needs.version.outputs.version }} --no-git-tag-version
+
+      - name: Build installer
+        run: npm run build -- --publish never
+
+      # latest.yml and the blockmap are required by electron-updater for auto-updates.
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            release/BingWall-Setup-${{ needs.version.outputs.version }}.exe
+            release/BingWall-Setup-${{ needs.version.outputs.version }}.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+
+  build-mac:
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Set the version
+        run: npm version ${{ needs.version.outputs.version }} --no-git-tag-version
+
+      # Ad-hoc signed: there is no Developer ID, so the mac build doesn't auto-update.
+      - name: Build DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:mac -- --publish never
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: release/BingWall-${{ needs.version.outputs.version }}-arm64.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build-windows, build-mac]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Configure git identity
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Bump version and tag
-        id: version
-        run: |
-          npm version ${{ inputs.bump }} -m "chore(release): v%s"
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          "version=$version" >> $env:GITHUB_OUTPUT
+        run: npm version ${{ needs.version.outputs.version }} -m "chore(release): v%s"
 
-      # Build before pushing so a failed build doesn't leave an orphaned tag behind.
-      - name: Build installer
-        run: npm run build -- --publish never
-
-      - name: Upload installer as workflow artifact
-        uses: actions/upload-artifact@v7
+      - name: Download installers
+        uses: actions/download-artifact@v7
         with:
-          name: BingWall-Setup-${{ steps.version.outputs.version }}
-          path: release/BingWall-Setup-${{ steps.version.outputs.version }}.exe
-          if-no-files-found: error
+          path: release
+          merge-multiple: true
 
       - name: Push version bump and tag
         run: |
           git push origin HEAD:main
-          git push origin "v${{ steps.version.outputs.version }}"
+          git push origin "v${{ needs.version.outputs.version }}"
 
-      # latest.yml and the blockmap are required by electron-updater for auto-updates.
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $version = "${{ steps.version.outputs.version }}"
-          gh release create "v$version" `
-            --title "BingWall $version" `
-            --generate-notes `
-            --latest `
-            "release/BingWall-Setup-$version.exe" `
-            "release/BingWall-Setup-$version.exe.blockmap" `
-            "release/latest.yml"
+          version="${{ needs.version.outputs.version }}"
+          gh release create "v$version" \
+            --title "BingWall $version" \
+            --generate-notes \
+            --latest \
+            "release/BingWall-Setup-$version.exe" \
+            "release/BingWall-Setup-$version.exe.blockmap" \
+            "release/latest.yml" \
+            "release/BingWall-$version-arm64.dmg"

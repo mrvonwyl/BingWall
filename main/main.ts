@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, dialog, ipcMain, nativeImage, powerMonitor, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, Tray, Menu, dialog, ipcMain, nativeImage, powerMonitor, screen, shell, systemPreferences, utilityProcess } from 'electron';
 import electronUpdater from 'electron-updater';
 const { autoUpdater } = electronUpdater;
 import fs from 'node:fs/promises';
@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ApplyFailedError, createApplierHost } from './applier/applierHost.js';
 import { checkForUpdates } from './autoUpdate.js';
 import { readBootstrapPointer, writeBootstrapPointer } from './bootstrap.js';
+import { findAvailableUpdate } from './releaseCheck.js';
 import { getCurrentWallpaper } from './currentWallpaper.js';
 import type { CurrentWallpaperResult } from './currentWallpaper.models.js';
 import { downloadWallpaper } from './download.js';
@@ -23,6 +24,8 @@ import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
 import { readState, writeState } from './state.js';
 import { deleteImage, getDefaultDataFolder, listImageDates, readMetadata, relocateDataFolder, saveImage, writeMetadata } from './storage.js';
+import { buildTrayMenuTemplate } from './trayMenu.js';
+import type { AvailableUpdate } from './trayMenu.models.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
@@ -39,11 +42,14 @@ const setWallpaper = (imagePath: string) => applierHost.apply(imagePath);
 
 const BACKGROUND_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+const isMac = process.platform === 'darwin';
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 let dataFolder = getDefaultDataFolder();
+// macOS only: a newer release to offer in the menu-bar menu, since the unsigned app can't update itself.
+let availableUpdate: AvailableUpdate | null = null;
 
 function getDataFolder(): string {
   return dataFolder;
@@ -69,6 +75,9 @@ function createWindow(show: boolean): void {
   });
 
   mainWindow.setAspectRatio(16 / 9);
+  if (show) {
+    showDockIcon();
+  }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (shouldOpenExternally(url)) {
@@ -89,7 +98,12 @@ function createWindow(show: boolean): void {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    hideDockIcon();
   });
+
+  // On macOS BingWall lives in the menu bar; the Dock icon (and Cmd-Tab entry) is only there while the window is.
+  mainWindow.on('show', showDockIcon);
+  mainWindow.on('hide', hideDockIcon);
 
   mainWindow.loadFile(path.join(projectRoot, 'renderer', 'index.html'));
 }
@@ -105,44 +119,61 @@ function showMainWindow(): void {
   }
   mainWindow.show();
   mainWindow.focus();
+  if (isMac) {
+    // A menu-bar app isn't active when its menu is used, so bring it forward along with the window.
+    app.focus({ steal: true });
+  }
+}
+
+function showDockIcon(): void {
+  if (isMac) {
+    void app.dock.show();
+  }
+}
+
+function hideDockIcon(): void {
+  if (isMac) {
+    app.dock.hide();
+  }
 }
 
 function buildTrayMenu(): Menu {
-  return Menu.buildFromTemplate([
-    {
-      label: 'Refresh now',
-      click: () => void safeRefreshWallpaper(),
-    },
-    {
-      label: 'Open wallpaper folder',
-      click: () => void shell.openPath(getDataFolder()),
-    },
-    { type: 'separator' },
-    {
-      label: 'Launch on login',
-      type: 'checkbox',
-      checked: app.getLoginItemSettings(loginItemSettings(true)).openAtLogin,
-      click: (menuItem) => app.setLoginItemSettings(loginItemSettings(menuItem.checked)),
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit',
-      click: () => {
-        isQuitting = true;
-        app.quit();
+  return Menu.buildFromTemplate(
+    buildTrayMenuTemplate({
+      launchOnLogin: app.getLoginItemSettings(loginItemSettings(true)).openAtLogin,
+      availableUpdate,
+      actions: {
+        open: showMainWindow,
+        refresh: () => void safeRefreshWallpaper(),
+        openFolder: () => void shell.openPath(getDataFolder()),
+        setLaunchOnLogin: (enabled) => app.setLoginItemSettings(loginItemSettings(enabled)),
+        downloadUpdate: (url) => void shell.openExternal(url),
+        quit: () => {
+          isQuitting = true;
+          app.quit();
+        },
       },
-    },
-  ]);
+    }),
+  );
 }
 
 function createTray(): void {
-  const icon = nativeImage.createFromPath(path.join(projectRoot, 'build', 'icon.png'));
+  // macOS: a monochrome template image that follows the menu bar's light/dark look.
+  const iconFile = isMac ? 'trayTemplate.png' : 'icon.png';
+  const icon = nativeImage.createFromPath(path.join(projectRoot, 'build', iconFile));
   tray = new Tray(icon);
   tray.setToolTip('BingWall');
+
+  if (isMac) {
+    // Menu-bar convention: any click opens the menu, built fresh so it is current.
+    const popUp = () => tray?.popUpContextMenu(buildTrayMenu());
+    tray.on('click', popUp);
+    tray.on('right-click', popUp);
+    return;
+  }
+
   tray.setContextMenu(buildTrayMenu());
-
   tray.on('click', showMainWindow);
-
   tray.on('right-click', () => {
     tray?.setContextMenu(buildTrayMenu());
   });
@@ -340,7 +371,12 @@ async function startApp(): Promise<void> {
     (message, error) => console.error(message, error),
   );
 
-  createWindow(shouldShowWindowAtStartup({ startMinimized, openedAtLogin: wasOpenedAtLogin(process.argv), firstStart }));
+  if (isMac) {
+    // Hidden before the window exists; showing the window brings the Dock icon back.
+    hideDockIcon();
+  }
+  const loginItemReportsLogin = isMac && app.getLoginItemSettings().wasOpenedAtLogin;
+  createWindow(shouldShowWindowAtStartup({ startMinimized, openedAtLogin: wasOpenedAtLogin(process.argv, loginItemReportsLogin), firstStart }));
   void safeRefreshWallpaper();
 
   if (!app.isPackaged && process.env.BINGWALL_DEV_RELOAD === '1') {
@@ -353,8 +389,14 @@ async function startApp(): Promise<void> {
   powerMonitor.on('resume', () => void safeRefreshWallpaper());
   powerMonitor.on('unlock-screen', () => void safeRefreshWallpaper());
 
-  void checkForUpdates(autoUpdater);
-  setInterval(() => void checkForUpdates(autoUpdater), UPDATE_CHECK_INTERVAL_MS);
+  if (isMac) {
+    watchSpacesAndDisplays();
+    void checkForMacRelease();
+    setInterval(() => void checkForMacRelease(), UPDATE_CHECK_INTERVAL_MS);
+  } else {
+    void checkForUpdates(autoUpdater);
+    setInterval(() => void checkForUpdates(autoUpdater), UPDATE_CHECK_INTERVAL_MS);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -362,6 +404,33 @@ async function startApp(): Promise<void> {
     } else {
       mainWindow?.show();
     }
+  });
+}
+
+// macOS sets the wallpaper of each screen's active Space only, so re-apply the current wallpaper whenever
+// another Space or a new display comes into view. The applier skips screens that already show it.
+function watchSpacesAndDisplays(): void {
+  const reapply = () => void reapplyCurrentWallpaper();
+  systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', reapply);
+  screen.on('display-added', reapply);
+}
+
+async function reapplyCurrentWallpaper(): Promise<void> {
+  try {
+    const current = await getCurrentWallpaper({ dataFolder: getDataFolder(), readMetadata, readState });
+    if (current) {
+      await setWallpaper(current.imagePath);
+    }
+  } catch (error) {
+    console.error('BingWall: could not re-apply the wallpaper', error);
+  }
+}
+
+async function checkForMacRelease(): Promise<void> {
+  availableUpdate = await findAvailableUpdate({
+    currentVersion: app.getVersion(),
+    fetchImpl: fetch,
+    logError: (message, error) => console.error(message, error),
   });
 }
 

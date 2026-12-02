@@ -12,6 +12,13 @@ runApplierChild({
     ]);
     return createWin32Backend(win32Native);
   },
+  loadDarwinBackend: async () => {
+    const [{ createDarwinBackend }, { darwinNative }] = await Promise.all([
+      import('./backends/darwin.js'),
+      import('./backends/darwinNative.js'),
+    ]);
+    return createDarwinBackend(darwinNative);
+  },
 }).catch((error: unknown) => {
   console.error('BingWall applier: failed to start', error);
   process.exit(1);

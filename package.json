@@ -1,7 +1,7 @@
 {
   "name": "bingwall",
   "version": "1.1.0",
-  "description": "A small, installable Windows desktop app that replaces the official Bing Wallpaper app.",
+  "description": "A small, installable Windows and macOS desktop app that replaces the official Bing Wallpaper app.",
   "type": "module",
   "main": "dist/main/main.js",
   "author": "",
@@ -11,8 +11,9 @@
     "build:ts": "tsc -p tsconfig.json && tsc -p tsconfig.preload.json",
     "start": "npm run build:ts && electron .",
     "dev": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/dev.ts",
-    "kill:electron": "taskkill /F /IM electron.exe /T",
+    "kill:electron": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/killElectron.ts",
     "build": "npm run build:ts && electron-builder",
+    "build:mac": "npm run build:ts && electron-builder --mac --dir && codesign --force --deep --sign - release/mac-arm64/BingWall.app && electron-builder --mac --prepackaged release/mac-arm64/BingWall.app",
     "test": "vitest run",
     "build:profile": "tsc -p tsconfig.profile.json",
     "profile:wallpaper": "npm run build:ts && npm run build:profile && electron dist-profile/scripts/profile-wallpaper/profileWallpaper.js",
@@ -38,6 +39,8 @@
       "dist/**/*",
       "renderer/**/*",
       "build/icon.png",
+      "build/trayTemplate.png",
+      "build/trayTemplate@2x.png",
       "package.json"
     ],
     "publish": {
@@ -57,6 +60,20 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "BingWall"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png",
+      "identity": null,
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     }
   },
   "dependencies": {
