@@ -146,13 +146,11 @@ function hideDockIcon(): void {
 function buildTrayMenu(): Menu {
   return Menu.buildFromTemplate(
     buildTrayMenuTemplate({
-      launchOnLogin: app.getLoginItemSettings(loginItemSettings(true)).openAtLogin,
       availableUpdate,
       actions: {
         open: showMainWindow,
         refresh: () => void safeRefreshWallpaper(),
         openFolder: () => void shell.openPath(getDataFolder()),
-        setLaunchOnLogin: (enabled) => app.setLoginItemSettings(loginItemSettings(enabled)),
         downloadUpdate: (url) => void shell.openExternal(url),
         quit: () => {
           isQuitting = true;
@@ -331,6 +329,18 @@ ipcMain.handle('update-settings', async (_event, change: Partial<Settings>) => {
   return next;
 });
 
+// "Launch at startup" is the OS login item, not a saved setting, so it is read from the OS each time.
+function launchOnLogin(): boolean {
+  return app.getLoginItemSettings(loginItemSettings(true)).openAtLogin;
+}
+
+ipcMain.handle('get-launch-on-login', () => launchOnLogin());
+
+ipcMain.handle('set-launch-on-login', (_event, enabled: boolean) => {
+  app.setLoginItemSettings(loginItemSettings(enabled));
+  return launchOnLogin();
+});
+
 ipcMain.handle('refresh-wallpaper', async () => {
   return performRefresh();
 });
@@ -341,6 +351,10 @@ ipcMain.handle('get-system-locale', () => {
 
 ipcMain.handle('get-data-folder', () => {
   return getDataFolder();
+});
+
+ipcMain.handle('open-data-folder', async () => {
+  await shell.openPath(getDataFolder());
 });
 
 ipcMain.handle('choose-data-folder', async () => {
@@ -371,7 +385,7 @@ async function startApp(): Promise<void> {
   dataFolder = pointer.dataFolder;
   await writeBootstrapPointer(getAppDataFolder(), { dataFolder });
 
-  // Read after the pointer, so "Start minimized" comes from a moved data folder too.
+  // Read after the pointer, so "Launch minimized" comes from a moved data folder too.
   const { startMinimized } = await readStartupSettings(
     () => readSettings(getDataFolder()),
     (message, error) => console.error(message, error),

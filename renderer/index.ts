@@ -1,8 +1,10 @@
 import "./index.models.js";
 import { stripOffset } from "./gallery.js";
+import { creditQuery, searchUrl } from "./search.js";
 import type {
   HistoryItemPayload,
   RefreshResultPayload,
+  SearchEngine,
   Settings,
   StoredImageMetadata,
 } from "./index.models.js";
@@ -12,6 +14,8 @@ let historyItems: HistoryItemPayload[] = [];
 let selectedIndex = -1;
 let applyRequestId = 0;
 let settingsRequestId = 0;
+// What the location and credit links search with; follows the saved setting.
+let searchEngine: SearchEngine = "google";
 // The OS regional format locale, loaded before anything is rendered.
 let systemLocale: string;
 
@@ -52,29 +56,36 @@ function renderBackdrop(imageUrl: string): void {
     });
 }
 
+// A link that opens a search in the default browser, or plain text when there's nothing to search.
+function renderSearchLink(el: HTMLElement, text: string, query: string | undefined): void {
+  if (!query) {
+    el.textContent = text;
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = searchUrl(searchEngine, query);
+  link.textContent = text;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  el.replaceChildren(link);
+}
+
+// The location searches its own text as written; the credit searches the topic Bing's link picked.
+function renderSearchLinks(metadata: StoredImageMetadata): void {
+  renderSearchLink(byId("wallpaper-description"), metadata.description, metadata.description);
+  renderSearchLink(byId("wallpaper-copyright"), metadata.copyright, creditQuery(metadata.copyrightlink));
+}
+
 function renderWallpaperInfo(
   metadata: StoredImageMetadata,
   imageUrl: string,
 ): void {
   const infoEl = byId("wallpaper-info");
-  const copyrightEl = byId("wallpaper-copyright");
 
   renderBackdrop(imageUrl);
   byId("wallpaper-date").textContent = formatDate(metadata.date);
   byId("wallpaper-title").textContent = metadata.title;
-  byId("wallpaper-description").textContent = metadata.description;
-
-  copyrightEl.replaceChildren();
-  if (metadata.copyrightlink) {
-    const link = document.createElement("a");
-    link.href = metadata.copyrightlink;
-    link.textContent = metadata.copyright;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    copyrightEl.appendChild(link);
-  } else {
-    copyrightEl.textContent = metadata.copyright;
-  }
+  renderSearchLinks(metadata);
 
   // Restart the fade-in animation for the new text.
   infoEl.classList.remove("changing");
@@ -401,6 +412,15 @@ function showSettings(next: Settings): void {
   byId<HTMLSelectElement>("resolution-select").value =
     next.resolutionOverride ?? "";
   byId<HTMLSelectElement>("market-select").value = next.market;
+  byId<HTMLSelectElement>("search-engine-select").value = next.searchEngine;
+
+  if (next.searchEngine !== searchEngine) {
+    searchEngine = next.searchEngine;
+    const item = selectedItem();
+    if (item) {
+      renderSearchLinks(item.metadata);
+    }
+  }
 }
 
 // Settings change from here and from main (a selection turning auto-refresh off), and their replies
@@ -440,6 +460,16 @@ async function renderSettings(): Promise<void> {
     void update({ dailyAutoRefresh: checkbox.checked });
   });
 
+  const launchOnLoginCheckbox = byId<HTMLInputElement>(
+    "launch-on-login-checkbox",
+  );
+  launchOnLoginCheckbox.checked = await window.bingwall.getLaunchOnLogin();
+  launchOnLoginCheckbox.addEventListener("change", async () => {
+    launchOnLoginCheckbox.checked = await window.bingwall.setLaunchOnLogin(
+      launchOnLoginCheckbox.checked,
+    );
+  });
+
   // Read only at startup, so a change takes effect on the next start.
   startMinimizedCheckbox.addEventListener("change", () => {
     void update({ startMinimized: startMinimizedCheckbox.checked });
@@ -454,13 +484,23 @@ async function renderSettings(): Promise<void> {
           >);
     void update({ resolutionOverride });
   });
+
+  const searchEngineSelect = byId<HTMLSelectElement>("search-engine-select");
+  searchEngineSelect.addEventListener("change", () => {
+    void update({ searchEngine: searchEngineSelect.value as SearchEngine });
+  });
 }
 
 async function renderDataFolder(): Promise<void> {
   const pathEl = byId("data-folder-path");
+  const openButton = byId<HTMLButtonElement>("data-folder-open-button");
   const changeButton = byId<HTMLButtonElement>("data-folder-change-button");
 
   pathEl.textContent = await window.bingwall.getDataFolder();
+
+  openButton.addEventListener("click", () => {
+    void window.bingwall.openDataFolder();
+  });
 
   changeButton.addEventListener("click", () => {
     void (async () => {

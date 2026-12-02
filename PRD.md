@@ -63,7 +63,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 ### App lifecycle
 - Runs tray-resident; minimizing/closing the window keeps the app running in the tray
 - macOS: lives in the menu bar; the Dock icon shows only while the window is open
-- Registers for launch-on-login via Electron's built-in `setLoginItemSettings`
+- Registers for launch-on-login via Electron's built-in `setLoginItemSettings`, toggled by a "Launch at startup" switch in the settings pane
 - On auto-launch (login), the main window starts hidden; on manual launch (double-click), it opens visibly
 - Background check runs every 60 minutes and on wake/unlock; failures are retried silently on the next interval with no notifications
 - A manual "Refresh" action in the main window triggers an immediate check and displays an error banner (with reason) if it fails
@@ -73,7 +73,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 ### Tray interaction
 - Left-click on the tray icon opens/focuses the main window (macOS: any click opens the menu, as menu-bar apps do; the icon is a monochrome template image)
-- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Launch on login (toggle), Quit. On macOS a newer release adds a "Download BingWall x.y.z…" item that opens its release page
+- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Quit. On macOS a newer release adds a "Download BingWall x.y.z…" item that opens its release page
 
 ### Packaging & distribution
 - Built with Electron, packaged via `electron-builder` into a Windows NSIS installer and an ad-hoc-signed arm64 macOS DMG

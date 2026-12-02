@@ -34,7 +34,7 @@
         aria-label="Save to Downloads"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
+          <path d="M12 4.5v11m0 0-4.5-4.5M12 15.5l4.5-4.5M5 19.5h14" />
         </svg>
       </button>
       <button
@@ -75,11 +75,11 @@
       <button
         type="button"
         id="history-prev"
-        class="history-arrow"
+        class="icon-button"
         aria-label="Previous wallpaper"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m15 5-7 7 7 7" />
+          <path d="m15.5 5-7 7 7 7" />
         </svg>
       </button>
       <div
@@ -94,11 +94,11 @@
       <button
         type="button"
         id="history-next"
-        class="history-arrow"
+        class="icon-button"
         aria-label="Next wallpaper"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m9 5 7 7-7 7" />
+          <path d="m8.5 5 7 7-7 7" />
         </svg>
       </button>
     </div>
@@ -132,11 +132,23 @@
       </section>
 
       <section class="setting">
+        <label id="launch-on-login-toggle" class="switch-row">
+          <span>
+            <span class="setting-label">Launch at startup</span>
+            <span class="setting-hint"
+              >Start BingWall when you sign in to your computer.</span
+            >
+          </span>
+          <input type="checkbox" id="launch-on-login-checkbox" role="switch" />
+        </label>
+      </section>
+
+      <section class="setting">
         <label id="start-minimized-toggle" class="switch-row">
           <span>
-            <span class="setting-label">Start minimized</span>
+            <span class="setting-label">Launch minimized</span>
             <span class="setting-hint"
-              >Start without opening this window. BingWall keeps running in the
+              >Launch without opening this window. BingWall keeps running in the
               tray.</span
             >
           </span>
@@ -166,16 +178,42 @@
         </select>
       </section>
 
+      <section class="setting" id="search-engine-setting">
+        <label for="search-engine-select" class="setting-label"
+          >Search with</label
+        >
+        <select id="search-engine-select">
+          <option value="google">Google</option>
+          <option value="bing">Bing</option>
+          <option value="duckduckgo">DuckDuckGo</option>
+          <option value="ecosia">Ecosia</option>
+          <option value="brave">Brave Search</option>
+        </select>
+        <span class="setting-hint"
+          >What the location and the photo credit search for, in your default
+          browser.</span
+        >
+      </section>
+
       <section class="setting" id="data-folder-setting">
         <span class="setting-label">Data folder</span>
         <span id="data-folder-path"></span>
-        <button
-          type="button"
-          id="data-folder-change-button"
-          class="text-button"
-        >
-          Change…
-        </button>
+        <div class="button-row">
+          <button
+            type="button"
+            id="data-folder-open-button"
+            class="text-button"
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            id="data-folder-change-button"
+            class="text-button"
+          >
+            Change…
+          </button>
+        </div>
       </section>
 
       <section

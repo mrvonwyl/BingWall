@@ -29,7 +29,7 @@ export async function readStartupSettings(
 }
 
 // A login start always stays hidden in the tray. A manual start shows the window on the very first start,
-// so a new user sees the app once, and after that only with "Start minimized" off.
+// so a new user sees the app once, and after that only with "Launch minimized" off.
 export function shouldShowWindowAtStartup({ startMinimized, openedAtLogin, firstStart }: StartupVisibilityInput): boolean {
   return !openedAtLogin && (firstStart || !startMinimized);
 }

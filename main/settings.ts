@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { MARKETS } from './bing.models.js';
-import { DEFAULT_SETTINGS, type Settings, type SettingsUpdate, type SettingsUpdater } from './settings.models.js';
+import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings, type SettingsUpdate, type SettingsUpdater } from './settings.models.js';
 
 // Settings are changed from more than one place (the settings pane, an explicit selection turning daily
 // auto-refresh off). Each read-modify-write runs only after the previous one finished, so none undoes another.
@@ -35,8 +35,13 @@ export async function readSettings(folder: string): Promise<Settings> {
   try {
     const raw = await fs.readFile(path.join(folder, 'settings.json'), 'utf-8');
     const settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
-    // A market Bing doesn't serve, such as the dropped de-CH, falls back to the default market.
-    return MARKETS.includes(settings.market) ? settings : { ...settings, market: DEFAULT_SETTINGS.market };
+    // A market Bing doesn't serve, such as the dropped de-CH, falls back to the default market;
+    // an unknown search engine falls back to the default engine.
+    return {
+      ...settings,
+      market: MARKETS.includes(settings.market) ? settings.market : DEFAULT_SETTINGS.market,
+      searchEngine: SEARCH_ENGINES.includes(settings.searchEngine) ? settings.searchEngine : DEFAULT_SETTINGS.searchEngine,
+    };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) {
       return DEFAULT_SETTINGS;

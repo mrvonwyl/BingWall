@@ -20,11 +20,15 @@ export type ImageResolution = '1024x768' | '1280x720' | '1366x768' | '1920x1080'
 
 export type Market = 'en-US' | 'en-GB' | 'de-DE';
 
+export type SearchEngine = 'google' | 'bing' | 'duckduckgo' | 'ecosia' | 'brave';
+
 export type Settings = {
   dailyAutoRefresh: boolean;
   resolutionOverride: ImageResolution | null;
   market: Market;
   startMinimized: boolean;
+  // What the location and credit links search with.
+  searchEngine: SearchEngine;
 };
 
 export type RefreshResultPayload =
@@ -50,11 +54,16 @@ export type BingWallAPI = {
   getSettings: () => Promise<Settings>;
   // Takes only the changed fields and resolves with the settings as saved.
   updateSettings: (change: Partial<Settings>) => Promise<Settings>;
+  // Whether the OS starts BingWall at login; set resolves with the state as the OS now reports it.
+  getLaunchOnLogin: () => Promise<boolean>;
+  setLaunchOnLogin: (enabled: boolean) => Promise<boolean>;
   refresh: () => Promise<RefreshResultPayload>;
   onRefreshResult: (callback: (result: RefreshResultPayload) => void) => void;
   // The OS regional format locale (e.g. de-CH), which dates are formatted with.
   getSystemLocale: () => Promise<string>;
   getDataFolder: () => Promise<string>;
+  // Opens the data folder in Finder / Explorer.
+  openDataFolder: () => Promise<void>;
   chooseDataFolder: () => Promise<string | null>;
   relocateDataFolder: (newFolder: string) => Promise<string>;
   downloadWallpaper: (date: string) => Promise<string | null>;
