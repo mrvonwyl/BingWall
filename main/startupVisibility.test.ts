@@ -37,6 +37,14 @@ describe('wasOpenedAtLogin', () => {
   it('ignores arguments that only contain the login start argument', () => {
     expect(wasOpenedAtLogin(['C:\\BingWall\\BingWall.exe', `${LOGIN_START_ARG}=no`, `x${LOGIN_START_ARG}`])).toBe(false);
   });
+
+  it('is true when macOS reports a login start, which passes no arguments', () => {
+    expect(wasOpenedAtLogin(['/Applications/BingWall.app/Contents/MacOS/BingWall'], true)).toBe(true);
+  });
+
+  it('is false on macOS when it reports a manual start', () => {
+    expect(wasOpenedAtLogin(['/Applications/BingWall.app/Contents/MacOS/BingWall'], false)).toBe(false);
+  });
 });
 
 describe('loginItemSettings', () => {

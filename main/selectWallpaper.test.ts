@@ -1,9 +1,13 @@
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import type { SelectWallpaperDeps } from './selectWallpaper.models.js';
 import type { Settings } from './settings.models.js';
 import type { StoredImageMetadata } from './storage.models.js';
+
+// A native absolute path, so the tests hold on Windows and macOS alike.
+const fake = (...parts: string[]) => path.join(path.sep, 'fake', ...parts);
 
 function entry(date: string): StoredImageMetadata {
   return { date, title: `Title ${date}`, description: 'desc', copyright: '© someone', copyrightlink: 'https://example.com' };
@@ -16,7 +20,7 @@ function buildDeps(outcome: ApplyOutcome, dates = ['2026-08-16', '2026-08-15'], 
   // Records each settings value an update wrote; an update that returns null writes nothing.
   const writeSettings = vi.fn((_settings: Settings) => undefined);
   const deps = {
-    dataFolder: 'C:\\fake\\Pictures\\BingWallpapers',
+    dataFolder: fake('Pictures', 'BingWallpapers'),
     readMetadata: vi.fn(async () => dates.map(entry)),
     setWallpaper: vi.fn(async (): Promise<ApplyOutcome> => outcome),
     writeState: vi.fn(async () => undefined),
@@ -39,12 +43,12 @@ describe('selectWallpaper', () => {
 
     const result = await selectWallpaper('2026-08-15', deps);
 
-    expect(deps.setWallpaper).toHaveBeenCalledWith('C:\\fake\\Pictures\\BingWallpapers\\2026-08-15.jpg');
-    expect(deps.writeState).toHaveBeenCalledWith('C:\\fake\\Pictures\\BingWallpapers', { selectedDate: '2026-08-15' });
+    expect(deps.setWallpaper).toHaveBeenCalledWith(fake('Pictures', 'BingWallpapers', '2026-08-15.jpg'));
+    expect(deps.writeState).toHaveBeenCalledWith(fake('Pictures', 'BingWallpapers'), { selectedDate: '2026-08-15' });
     expect(result).toEqual({
       status: 'applied',
       metadata: entry('2026-08-15'),
-      imagePath: 'C:\\fake\\Pictures\\BingWallpapers\\2026-08-15.jpg',
+      imagePath: fake('Pictures', 'BingWallpapers', '2026-08-15.jpg'),
       updatedSettings: null,
     });
   });
@@ -150,11 +154,11 @@ describe('selectWallpaper', () => {
 
       const result = await selectWallpaper('2026-08-15', deps);
 
-      expect(deps.writeState).toHaveBeenCalledWith('C:\\fake\\Pictures\\BingWallpapers', { selectedDate: '2026-08-15' });
+      expect(deps.writeState).toHaveBeenCalledWith(fake('Pictures', 'BingWallpapers'), { selectedDate: '2026-08-15' });
       expect(result).toEqual({
         status: 'applied',
         metadata: entry('2026-08-15'),
-        imagePath: 'C:\\fake\\Pictures\\BingWallpapers\\2026-08-15.jpg',
+        imagePath: fake('Pictures', 'BingWallpapers', '2026-08-15.jpg'),
         updatedSettings: null,
       });
       expect(deps.logError).toHaveBeenCalledWith(expect.any(String), failure);

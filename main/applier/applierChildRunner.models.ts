@@ -10,4 +10,5 @@ export type ApplierChildDeps = {
   parentPort: ApplierParentPort;
   platform: NodeJS.Platform;
   loadWin32Backend: () => Promise<ApplierBackend>;
+  loadDarwinBackend: () => Promise<ApplierBackend>;
 };

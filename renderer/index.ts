@@ -499,6 +499,8 @@ async function render(): Promise<void> {
 
   renderGalleryControls();
   renderSettingsPane();
+  // The only known limitation is Windows' accent colour, so the section is Windows-only.
+  document.getElementById("known-limitations")!.hidden = window.bingwall.platform !== "win32";
   await loadHistory(current?.metadata.date);
   await renderSettings();
   await renderDataFolder();

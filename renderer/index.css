@@ -463,6 +463,10 @@ svg {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.setting[hidden] {
+  display: none;
+}
+
 .setting-label {
   display: block;
   font-size: 0.9rem;

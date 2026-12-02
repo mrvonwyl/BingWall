@@ -30,9 +30,22 @@ function log(message: string): void {
   console.log(`[dev] ${message}`);
 }
 
+// On macOS every child is started in its own process group (detached), so killing the group takes
+// its helpers (Electron's renderer, GPU and utility processes) down with it, like taskkill /T on Windows.
+const isWindows = process.platform === 'win32';
+
 function killTree(child: ChildProcess): void {
-  if (child.pid !== undefined && child.exitCode === null) {
+  if (child.pid === undefined || child.exitCode !== null) {
+    return;
+  }
+  if (isWindows) {
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // Already gone.
   }
 }
 
@@ -41,7 +54,7 @@ function startElectron(): void {
   const env: NodeJS.ProcessEnv = { ...process.env, BINGWALL_DEV_RELOAD: '1' };
   delete env.ELECTRON_RUN_AS_NODE;
 
-  const child = spawn(electronExe, ['.'], { cwd: projectRoot, stdio: 'inherit', env });
+  const child = spawn(electronExe, ['.'], { cwd: projectRoot, stdio: 'inherit', env, detached: !isWindows });
   electron = child;
   log(`Electron started (pid ${child.pid})`);
 
@@ -82,7 +95,7 @@ function startWatcher(watcher: (typeof watchers)[number]): void {
   const child = spawn(
     process.execPath,
     [tscBin, '-p', watcher.project, '--watch', '--preserveWatchOutput', '--listEmittedFiles'],
-    { cwd: projectRoot, stdio: ['ignore', 'pipe', 'inherit'] },
+    { cwd: projectRoot, stdio: ['ignore', 'pipe', 'inherit'], detached: !isWindows },
   );
   watcher.process = child;
 

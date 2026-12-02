@@ -16,6 +16,7 @@ const api: BingWallAPI = {
   chooseDataFolder: () => ipcRenderer.invoke('choose-data-folder'),
   relocateDataFolder: (newFolder) => ipcRenderer.invoke('relocate-data-folder', newFolder),
   downloadWallpaper: (date) => ipcRenderer.invoke('download-wallpaper', date),
+  platform: process.platform,
 };
 
 contextBridge.exposeInMainWorld('bingwall', api);

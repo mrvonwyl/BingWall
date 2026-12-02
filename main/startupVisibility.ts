@@ -1,12 +1,12 @@
 import { DEFAULT_SETTINGS, type Settings } from './settings.models.js';
 import type { LoginItemSettings, StartupVisibilityInput } from './startupVisibility.models.js';
 
-// Passed by the login item, so a login start can be told apart from a manual one. Electron's
-// wasOpenedAtLogin is only set on macOS.
+// Passed by the login item on Windows, so a login start can be told apart from a manual one.
+// macOS login items get no arguments; there Electron's wasOpenedAtLogin tells instead.
 export const LOGIN_START_ARG = '--hidden';
 
-export function wasOpenedAtLogin(argv: readonly string[]): boolean {
-  return argv.includes(LOGIN_START_ARG);
+export function wasOpenedAtLogin(argv: readonly string[], loginItemReportsLogin = false): boolean {
+  return loginItemReportsLogin || argv.includes(LOGIN_START_ARG);
 }
 
 // Used both to register the login item and to query it: on Windows, openAtLogin only reports true

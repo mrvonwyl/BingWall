@@ -2,7 +2,7 @@
 
 ## Summary
 
-BingWall is a small, installable Windows desktop app that replaces the official Bing Wallpaper app. It automatically downloads the daily Bing image and sets it as the desktop wallpaper, keeps a local history of the last 8 images with their metadata, and lets the user browse/select from that history — all without the bloat and annoyances of the official app.
+BingWall is a small, installable Windows and macOS desktop app that replaces the official Bing Wallpaper app. It automatically downloads the daily Bing image and sets it as the desktop wallpaper, keeps a local history of the last 8 images with their metadata, and lets the user browse/select from that history — all without the bloat and annoyances of the official app.
 
 ## Motivation
 
@@ -13,12 +13,13 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Automatically download and set the daily Bing wallpaper with zero manual interaction required
 - Preserve and surface Bing's image metadata (title, description, copyright)
 - Keep a local rolling history of the last 8 daily images, selectable as wallpaper
-- Ship as a proper installable Windows app (not a script), with auto-update
+- Ship as a proper installable app (not a script) for Windows, with auto-update, and for macOS (Apple Silicon), with an update notice
 - Be unobtrusive: runs quietly in the background, no unnecessary prompts/notifications
 
 ## Non-goals
 
-- Cross-platform support (macOS/Linux) — Windows only for v1
+- Linux support
+- Intel or universal macOS builds
 - Per-monitor wallpaper fit-mode customization — global fit mode only for v1
 - Code signing / distribution to other users beyond the author
 - Historical archive beyond 8 images (older images are pruned, not kept forever)
@@ -44,13 +45,14 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Download the resolved image and store it locally
 
 ### Local storage
-- Store images and metadata under `%USERPROFILE%\Pictures\BingWallpapers\`
+- Store images and metadata under `%USERPROFILE%\Pictures\BingWallpapers\` (macOS: `~/Pictures/BingWallpapers/`)
 - Images named `YYYY-MM-DD.jpg`; a single `metadata.json` index holds title/description/copyright/copyright-link for all retained entries
 - Retain at most 8 images/entries (matching the Bing API window); prune older ones automatically
-- Settings persist as a two-tier config: a small bootstrap pointer file in `%APPDATA%\BingWall\` holding the current data-folder path, and a full `settings.json` co-located inside the data folder itself (for easy single-folder backup)
+- Settings persist as a two-tier config: a small bootstrap pointer file in `%APPDATA%\BingWall\` (macOS: `~/Library/Application Support/BingWall/`) holding the current data-folder path, and a full `settings.json` co-located inside the data folder itself (for easy single-folder backup)
 
 ### Wallpaper application
-- Set the desktop wallpaper via the `wallpaper` npm package, applied to all monitors
+- Set the desktop wallpaper from a separate applier process (koffi), applied to all monitors: `SystemParametersInfoW` on Windows, `NSWorkspace.setDesktopImageURL` per screen on macOS
+- macOS only changes each screen's active Space, so the app re-applies the current wallpaper whenever another Space or a new display comes into view
 - Use Fill fit mode globally (no per-monitor override in v1); note that ultrawide monitors will show a cropped image under Fill since Bing images are native 16:9
 
 ### History & manual selection
@@ -60,6 +62,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 ### App lifecycle
 - Runs tray-resident; minimizing/closing the window keeps the app running in the tray
+- macOS: lives in the menu bar; the Dock icon shows only while the window is open
 - Registers for launch-on-login via Electron's built-in `setLoginItemSettings`
 - On auto-launch (login), the main window starts hidden; on manual launch (double-click), it opens visibly
 - Background check runs every 60 minutes and on wake/unlock; failures are retried silently on the next interval with no notifications
@@ -69,18 +72,20 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - A "Download" action in the main window copies the currently displayed image into the user's Downloads folder, named `YYYY-MM-DD_Title.jpg`
 
 ### Tray interaction
-- Left-click on the tray icon opens/focuses the main window
-- Right-click opens a context menu: Refresh now, Open wallpaper folder, Launch on login (toggle), Quit
+- Left-click on the tray icon opens/focuses the main window (macOS: any click opens the menu, as menu-bar apps do; the icon is a monochrome template image)
+- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Launch on login (toggle), Quit. On macOS a newer release adds a "Download BingWall x.y.z…" item that opens its release page
 
 ### Packaging & distribution
-- Built with Electron, packaged via `electron-builder` into a Windows NSIS installer
+- Built with Electron, packaged via `electron-builder` into a Windows NSIS installer and an ad-hoc-signed arm64 macOS DMG
 - No code signing for v1 (SmartScreen click-through accepted)
 - Published to a public GitHub repository named `BingWall`
-- Auto-update via `electron-updater`, polling the public GitHub Releases feed
-- Releases are cut via a manually-triggered GitHub Actions `workflow_dispatch` workflow with a major/minor/patch dropdown input, which bumps the version, tags, builds, and publishes the release with installer artifacts attached
+- Auto-update via `electron-updater`, polling the public GitHub Releases feed (Windows). macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu
+- Releases are cut via a manually-triggered GitHub Actions `workflow_dispatch` workflow with a major/minor/patch dropdown input, which builds the Windows installer and the macOS DMG in parallel and, only if both succeed, bumps the version, tags, and publishes the release with both attached
 
 ## Open questions / risks
 
 - Resolved (checked against the live API on 2026-12-02): `de-CH` is not a Bing market. Bing doesn't reject it: it serves the generic rest-of-world feed (`_ROW` image IDs, every title `Info`, English copyright text), just as it does for a made-up market such as `xx-XX`. Since that feed is never empty, a `de-CH` → `de-DE` fallback would never trigger. `de-CH` was dropped and `de-DE` is the default; a stored `de-CH` setting is read as `de-DE`
 - The endpoint returns `desc: null` in every market checked, so the description shown comes from the `copyright` text, not a separate field
 - Unsigned installer will trigger Windows SmartScreen warnings on install/update — accepted tradeoff for a personal tool
+- The ad-hoc-signed macOS app is blocked by Gatekeeper on first launch after download until cleared once (System Settings → Privacy & Security → Open Anyway, or `xattr -dr com.apple.quarantine /Applications/BingWall.app`) — accepted for the same reason
+- macOS reports a newly set desktop image only about 100 ms later, so the applier trusts "already showing" only when its previous request was for the same image

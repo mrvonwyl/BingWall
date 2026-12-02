@@ -20,9 +20,15 @@ describe('describeRefreshError', () => {
   });
 
   it('says Windows rejected the wallpaper, with its error code', () => {
-    const result = describeRefreshError(new ApplyFailedError({ kind: 'error', error: 'os-rejected', code: 1813 }));
+    const result = describeRefreshError(new ApplyFailedError({ kind: 'error', error: 'os-rejected', code: 1813 }), 'win32');
 
     expect(result).toBe('Windows rejected the wallpaper (error 1813).');
+  });
+
+  it('says macOS rejected the wallpaper on a Mac, with its error code', () => {
+    const result = describeRefreshError(new ApplyFailedError({ kind: 'error', error: 'os-rejected', code: 4 }), 'darwin');
+
+    expect(result).toBe('macOS rejected the wallpaper (error 4).');
   });
 
   it('suggests reinstalling or checking antivirus when the applier is unavailable', () => {

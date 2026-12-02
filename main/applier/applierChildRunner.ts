@@ -6,6 +6,8 @@ async function loadBackend(deps: ApplierChildDeps): Promise<ApplierBackend> {
   switch (deps.platform) {
     case 'win32':
       return deps.loadWin32Backend();
+    case 'darwin':
+      return deps.loadDarwinBackend();
     default:
       throw new Error(`BingWall applier: no wallpaper backend for platform ${deps.platform}`);
   }
