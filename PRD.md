@@ -32,7 +32,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 4. As a user, I want to browse the last 8 days of wallpapers and pick one to set as my current wallpaper, so I can revisit an image I liked.
 5. As a user, I want to control whether a genuinely new daily image auto-overrides my manual pick (a toggle), so I can decide whether "today's image" always wins or my choice sticks.
 6. As a user, I want a manual refresh button that shows me an error if the fetch fails, so I can troubleshoot without being nagged by background failures.
-7. As a user, I want a one-click way to export/copy the currently displayed image into my Downloads folder (named with its title), so I can reuse it elsewhere.
+7. As a user, I want a one-click way to export/copy the currently displayed image into my Downloads folder (named with its date and location), so I can reuse it elsewhere.
 8. As a user, I want the wallpaper applied to all my monitors (16:9 and 21:9 ultrawide) using Fill mode, understanding the ultrawide will crop some of the image.
 9. As a user, I want to install this app like normal software and have it auto-update itself from new releases, so maintenance is low-friction.
 10. As a developer, I want a manual, dropdown-driven release workflow on GitHub so I fully control when and how versions are cut and published.
@@ -69,7 +69,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - A manual "Refresh" action in the main window triggers an immediate check and displays an error banner (with reason) if it fails
 
 ### Export
-- A "Download" action in the main window copies the currently displayed image into the user's Downloads folder, named `YYYY-MM-DD_Title.jpg`
+- A "Download" action in the main window copies the currently displayed image into the user's Downloads folder, named `YYYY-MM-DD_Location.jpg` (e.g. `2026-12-02_Die Altstadt von Valletta, Malta.jpg`)
 
 ### Tray interaction
 - Left-click on the tray icon opens/focuses the main window (macOS: any click opens the menu, as menu-bar apps do; the icon is a monochrome template image)

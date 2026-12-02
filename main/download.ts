@@ -9,7 +9,7 @@ export function sanitizeFilenameSegment(segment: string): string {
 }
 
 export function buildDownloadFilename(metadata: StoredImageMetadata): string {
-  return `${metadata.date}_${sanitizeFilenameSegment(metadata.title)}.jpg`;
+  return `${metadata.date}_${sanitizeFilenameSegment(metadata.description)}.jpg`;
 }
 
 export async function downloadWallpaper(
