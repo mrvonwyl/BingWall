@@ -134,10 +134,10 @@ describe('createRefreshRunner', () => {
       return { ok: true, status: 200, json: async () => ({}), arrayBuffer };
     });
 
-    const files = new Map<string, string>([['2026-08-16', 'de-CH'], ['2026-08-15', 'de-CH']]);
+    const files = new Map<string, string>([['2026-08-16', 'de-DE'], ['2026-08-15', 'de-DE']]);
     let metadata: StoredImageMetadata[] = [
-      { date: '2026-08-16', title: 'de-CH title', description: '', copyright: '', copyrightlink: '' },
-      { date: '2026-08-15', title: 'de-CH title', description: '', copyright: '', copyrightlink: '' },
+      { date: '2026-08-16', title: 'de-DE title', description: '', copyright: '', copyrightlink: '' },
+      { date: '2026-08-15', title: 'de-DE title', description: '', copyright: '', copyrightlink: '' },
     ];
     let state: WallpaperState | null = { selectedDate: '2026-08-16' };
     const appliedMarkets: string[] = [];

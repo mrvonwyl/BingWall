@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { ApplyFailedError } from './applier/applierHost.js';
-import { buildImageUrl, downloadImage, fetchBingImagesWithFallback, toStoredMetadata } from './bing.js';
+import { buildImageUrl, downloadImage, fetchBingImages, toStoredMetadata } from './bing.js';
 import { pruneOrphanedImages } from './history.js';
 import { upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './bing.models.js';
@@ -12,7 +12,7 @@ import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipel
 // write) has settled.
 export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDailyUpdateResult> {
   const { signal } = deps;
-  const images = await fetchBingImagesWithFallback(deps.fetchImpl, deps.market, signal);
+  const images = await fetchBingImages(deps.fetchImpl, deps.market, signal);
   signal?.throwIfAborted();
   const newestMetadata = toStoredMetadata(images[0]);
   const resolution = deps.resolutionOverride ?? 'UHD';

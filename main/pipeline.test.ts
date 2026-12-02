@@ -85,7 +85,7 @@ function buildDeps(overrides: Partial<RunDailyUpdateDeps> = {}): RunDailyUpdateD
       json: async () => sampleResponse,
       arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
     })),
-    market: 'de-CH',
+    market: 'de-DE',
     replaceExisting: false,
     resolutionOverride: null,
     dataFolder: 'C:\\fake\\Pictures\\BingWallpapers',
