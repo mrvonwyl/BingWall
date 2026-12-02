@@ -15,6 +15,7 @@ const api: BingWallAPI = {
   },
   getSystemLocale: () => ipcRenderer.invoke('get-system-locale'),
   getDataFolder: () => ipcRenderer.invoke('get-data-folder'),
+  openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   chooseDataFolder: () => ipcRenderer.invoke('choose-data-folder'),
   relocateDataFolder: (newFolder) => ipcRenderer.invoke('relocate-data-folder', newFolder),
   downloadWallpaper: (date) => ipcRenderer.invoke('download-wallpaper', date),

@@ -468,9 +468,14 @@ async function renderSettings(): Promise<void> {
 
 async function renderDataFolder(): Promise<void> {
   const pathEl = byId("data-folder-path");
+  const openButton = byId<HTMLButtonElement>("data-folder-open-button");
   const changeButton = byId<HTMLButtonElement>("data-folder-change-button");
 
   pathEl.textContent = await window.bingwall.getDataFolder();
+
+  openButton.addEventListener("click", () => {
+    void window.bingwall.openDataFolder();
+  });
 
   changeButton.addEventListener("click", () => {
     void (async () => {

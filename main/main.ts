@@ -353,6 +353,10 @@ ipcMain.handle('get-data-folder', () => {
   return getDataFolder();
 });
 
+ipcMain.handle('open-data-folder', async () => {
+  await shell.openPath(getDataFolder());
+});
+
 ipcMain.handle('choose-data-folder', async () => {
   if (!mainWindow) {
     return null;

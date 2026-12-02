@@ -58,6 +58,8 @@ export type BingWallAPI = {
   // The OS regional format locale (e.g. de-CH), which dates are formatted with.
   getSystemLocale: () => Promise<string>;
   getDataFolder: () => Promise<string>;
+  // Opens the data folder in Finder / Explorer.
+  openDataFolder: () => Promise<void>;
   chooseDataFolder: () => Promise<string | null>;
   relocateDataFolder: (newFolder: string) => Promise<string>;
   downloadWallpaper: (date: string) => Promise<string | null>;
