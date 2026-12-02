@@ -101,7 +101,12 @@ svg {
   top: var(--edge-y);
   left: var(--edge-x);
   max-width: min(42vw, 640px);
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+  /* A tight shadow right behind the glyphs, plus a wide soft glow. A filter rather than
+     text-shadow: the description's line clamp needs overflow: hidden, which would cut a
+     text-shadow off at its box. Each drop-shadow also shadows the ones before it. */
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8))
+    drop-shadow(0 2px 20px rgba(0, 0, 0, 0.75))
+    drop-shadow(0 2px 40px rgba(0, 0, 0, 0.45));
   user-select: text;
 }
 
