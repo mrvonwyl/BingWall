@@ -1,5 +1,4 @@
-import type { AvailableUpdate } from './trayMenu.models.js';
-import type { ReleaseCheckDeps } from './releaseCheck.models.js';
+import type { AvailableUpdate, ReleaseCheckDeps } from './releaseCheck.models.js';
 
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/mrvonwyl/BingWall/releases/latest';
 const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)$/;

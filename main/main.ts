@@ -25,7 +25,7 @@ import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasO
 import { readState, writeState } from './state.js';
 import { deleteImage, getDefaultDataFolder, listImageDates, readMetadata, relocateDataFolder, saveImage, writeMetadata } from './storage.js';
 import { buildTrayMenuTemplate } from './trayMenu.js';
-import type { AvailableUpdate } from './trayMenu.models.js';
+import type { AvailableUpdate } from './releaseCheck.models.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
@@ -38,7 +38,13 @@ const applierHost = createApplierHost({
   logError: (message, details) => console.error(message, details ?? ''),
 });
 // History selection and every refresh share this one host, ordered by arrival in main.
-const setWallpaper = (imagePath: string) => applierHost.apply(imagePath);
+// The last requested path is what a Space switch re-applies on macOS: it is recorded before the
+// selection's state is saved, so a re-apply in between can't bring back the previous image.
+let lastWallpaperPath: string | null = null;
+const setWallpaper = (imagePath: string) => {
+  lastWallpaperPath = imagePath;
+  return applierHost.apply(imagePath);
+};
 
 const BACKGROUND_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -417,9 +423,10 @@ function watchSpacesAndDisplays(): void {
 
 async function reapplyCurrentWallpaper(): Promise<void> {
   try {
-    const current = await getCurrentWallpaper({ dataFolder: getDataFolder(), readMetadata, readState });
-    if (current) {
-      await setWallpaper(current.imagePath);
+    const imagePath =
+      lastWallpaperPath ?? (await getCurrentWallpaper({ dataFolder: getDataFolder(), readMetadata, readState }))?.imagePath;
+    if (imagePath) {
+      await setWallpaper(imagePath);
     }
   } catch (error) {
     console.error('BingWall: could not re-apply the wallpaper', error);
