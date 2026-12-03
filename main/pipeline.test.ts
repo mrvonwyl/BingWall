@@ -9,6 +9,7 @@ const sampleResponse: HPImageArchiveResponse = {
   images: [
     {
       startdate: '20260816',
+      fullstartdate: '202608161200',
       urlbase: '/th?id=OHR.Sample_EN-US1234567890',
       copyright: 'Sample place (© Someone)',
       copyrightlink: 'https://www.bing.com/search?q=sample',
@@ -21,6 +22,7 @@ const multiDayResponse: HPImageArchiveResponse = {
   images: [
     {
       startdate: '20260816',
+      fullstartdate: '202608161200',
       urlbase: '/th?id=OHR.Newest_EN-US1234567890',
       copyright: 'Newest place (© Someone)',
       copyrightlink: 'https://www.bing.com/search?q=newest',
@@ -28,6 +30,7 @@ const multiDayResponse: HPImageArchiveResponse = {
     },
     {
       startdate: '20260815',
+      fullstartdate: '202608151200',
       urlbase: '/th?id=OHR.Middle_EN-US1234567890',
       copyright: 'Middle place (© Someone)',
       copyrightlink: 'https://www.bing.com/search?q=middle',
@@ -35,6 +38,7 @@ const multiDayResponse: HPImageArchiveResponse = {
     },
     {
       startdate: '20260814',
+      fullstartdate: '202608141200',
       urlbase: '/th?id=OHR.Oldest_EN-US1234567890',
       copyright: 'Oldest place (© Someone)',
       copyrightlink: 'https://www.bing.com/search?q=oldest',
@@ -251,6 +255,76 @@ describe('runDailyUpdate', () => {
 
     expect(deps.saveImage).toHaveBeenCalledTimes(1);
     expect(deps.saveImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-16', expect.any(ArrayBuffer));
+  });
+
+  it('re-downloads a stored date whose image Bing now dates differently, e.g. one stored a day early', async () => {
+    const deps = buildDeps({
+      fetchImpl: vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => multiDayResponse,
+        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      })),
+      readMetadata: vi.fn(async () => [
+        { date: '2026-08-15', title: 'Newest title', description: 'Newest place', copyright: '© Someone', copyrightlink: 'https://www.bing.com/search?q=newest' },
+        { date: '2026-08-14', title: 'Oldest title', description: 'Oldest place', copyright: '© Someone', copyrightlink: 'https://www.bing.com/search?q=oldest' },
+      ]),
+      listImageDates: vi.fn(async () => ['2026-08-16', '2026-08-15', '2026-08-14']),
+    });
+
+    await runDailyUpdate(deps);
+
+    expect(deps.saveImage).toHaveBeenCalledTimes(2);
+    expect(deps.saveImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-16', expect.any(ArrayBuffer));
+    expect(deps.saveImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-15', expect.any(ArrayBuffer));
+    expect(deps.writeMetadata).toHaveBeenLastCalledWith(deps.dataFolder, [
+      expect.objectContaining({ date: '2026-08-16', title: 'Newest title' }),
+      expect.objectContaining({ date: '2026-08-15', title: 'Middle title' }),
+      expect.objectContaining({ date: '2026-08-14', title: 'Oldest title' }),
+    ]);
+  });
+
+  it('re-applies the selected date when its image was re-downloaded and daily auto-refresh is off', async () => {
+    const deps = buildDeps({
+      fetchImpl: vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => multiDayResponse,
+        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      })),
+      dailyAutoRefresh: false,
+      readMetadata: vi.fn(async () => [
+        { date: '2026-08-15', title: 'Newest title', description: 'Newest place', copyright: '© Someone', copyrightlink: 'https://www.bing.com/search?q=newest' },
+      ]),
+      readState: vi.fn(async () => ({ selectedDate: '2026-08-15' })),
+      listImageDates: vi.fn(async () => ['2026-08-16', '2026-08-15', '2026-08-14']),
+    });
+
+    await runDailyUpdate(deps);
+
+    expect(deps.setWallpaper).toHaveBeenCalledTimes(1);
+    expect(deps.setWallpaper).toHaveBeenCalledWith('C:\\fake\\Pictures\\BingWallpapers\\2026-08-15.jpg');
+  });
+
+  it('leaves the wallpaper alone when daily auto-refresh is off and the selected date kept its image', async () => {
+    const deps = buildDeps({
+      fetchImpl: vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => multiDayResponse,
+        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      })),
+      dailyAutoRefresh: false,
+      readMetadata: vi.fn(async () => [
+        { date: '2026-08-15', title: 'Middle title', description: 'Middle place', copyright: '© Someone', copyrightlink: 'https://www.bing.com/search?q=middle' },
+      ]),
+      readState: vi.fn(async () => ({ selectedDate: '2026-08-15' })),
+      listImageDates: vi.fn(async () => ['2026-08-16', '2026-08-15', '2026-08-14']),
+    });
+
+    await runDailyUpdate(deps);
+
+    expect(deps.setWallpaper).not.toHaveBeenCalled();
   });
 
   it('downloads every image in parallel and applies the target as soon as it lands', async () => {
@@ -539,6 +613,7 @@ describe('runDailyUpdate', () => {
       images: [
         {
           startdate: date.replaceAll('-', ''),
+          fullstartdate: `${date.replaceAll('-', '')}1200`,
           urlbase: `/th?id=OHR.Day${date.replaceAll('-', '')}_EN-US1234567890`,
           copyright: `Place ${date} (© Someone)`,
           copyrightlink: `https://www.bing.com/search?q=${date}`,

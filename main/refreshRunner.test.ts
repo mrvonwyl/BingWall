@@ -114,6 +114,7 @@ describe('createRefreshRunner', () => {
     const marketResponse = (market: string): HPImageArchiveResponse => ({
       images: dates.map((startdate) => ({
         startdate,
+        fullstartdate: `${startdate}1200`,
         urlbase: `/th?id=OHR.${market}${startdate}_EN-US1`,
         copyright: `${market} place (© Someone)`,
         copyrightlink: 'https://www.bing.com/search?q=x',
@@ -198,7 +199,7 @@ describe('createRefreshRunner', () => {
   it('starts the next refresh only after an aborted refresh has recorded the apply it already sent', async () => {
     const response: HPImageArchiveResponse = {
       images: [
-        { startdate: '20260816', urlbase: '/th?id=OHR.Only_EN-US1', copyright: 'x', copyrightlink: 'x', title: 'x' },
+        { startdate: '20260816', fullstartdate: '202608161200', urlbase: '/th?id=OHR.Only_EN-US1', copyright: 'x', copyrightlink: 'x', title: 'x' },
       ],
     };
     const fetchImpl = vi.fn(async () => ({

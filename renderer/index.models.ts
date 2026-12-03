@@ -18,7 +18,7 @@ export type HistoryItemPayload = {
 
 export type ImageResolution = '1024x768' | '1280x720' | '1366x768' | '1920x1080' | '1920x1200' | 'UHD';
 
-export type Market = 'en-US' | 'en-GB' | 'de-DE';
+export type Market = 'en-US' | 'en-GB' | 'de-DE' | 'ja-JP';
 
 export type SearchEngine = 'google' | 'bing' | 'duckduckgo' | 'ecosia' | 'brave';
 

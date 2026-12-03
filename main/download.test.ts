@@ -10,7 +10,7 @@ function entry(overrides: Partial<StoredImageMetadata> = {}): StoredImageMetadat
   return {
     date: '2026-08-16',
     title: 'A Snowy Mountain',
-    description: 'desc',
+    description: 'Matterhorn, Switzerland',
     copyright: '© someone',
     copyrightlink: 'https://example.com',
     ...overrides,
@@ -18,12 +18,14 @@ function entry(overrides: Partial<StoredImageMetadata> = {}): StoredImageMetadat
 }
 
 describe('buildDownloadFilename', () => {
-  it('combines date and title into a .jpg filename', () => {
-    expect(buildDownloadFilename(entry())).toBe('2026-08-16_A Snowy Mountain.jpg');
+  it('combines date and location into a .jpg filename', () => {
+    const valletta = entry({ date: '2026-12-02', title: 'Morgendämmerung über Valletta', description: 'Die Altstadt von Valletta, Malta' });
+
+    expect(buildDownloadFilename(valletta)).toBe('2026-12-02_Die Altstadt von Valletta, Malta.jpg');
   });
 
-  it('strips filesystem-unsafe characters from the title', () => {
-    expect(buildDownloadFilename(entry({ title: 'Foo: Bar/Baz*Qux?' }))).toBe('2026-08-16_Foo Bar Baz Qux.jpg');
+  it('strips filesystem-unsafe characters from the location', () => {
+    expect(buildDownloadFilename(entry({ description: 'Foo: Bar/Baz*Qux?' }))).toBe('2026-08-16_Foo Bar Baz Qux.jpg');
   });
 });
 
@@ -36,10 +38,10 @@ describe('downloadWallpaper', () => {
       copyFile,
     });
 
-    expect(result).toEqual({ destinationPath: fake('Downloads', '2026-08-16_A Snowy Mountain.jpg') });
+    expect(result).toEqual({ destinationPath: fake('Downloads', '2026-08-16_Matterhorn, Switzerland.jpg') });
     expect(copyFile).toHaveBeenCalledWith(
       fake('Pictures', 'BingWallpapers', '2026-08-16.jpg'),
-      fake('Downloads', '2026-08-16_A Snowy Mountain.jpg'),
+      fake('Downloads', '2026-08-16_Matterhorn, Switzerland.jpg'),
     );
   });
 });
