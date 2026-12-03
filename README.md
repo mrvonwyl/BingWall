@@ -1,0 +1,44 @@
+# BingWall
+
+BingWall is a small Windows and macOS desktop app that replaces the official Bing Wallpaper app. It downloads the daily Bing image, sets it as your desktop wallpaper, and keeps the last 8 images so you can browse them and pick one.
+
+## Download
+
+Get the latest version from [GitHub Releases](https://github.com/mrvonwyl/BingWall/releases/latest). Pick the file for your OS:
+
+| OS | File |
+| --- | --- |
+| Windows | `BingWall-Setup-<version>.exe` |
+| macOS (Apple silicon) | `BingWall-<version>-arm64.dmg` |
+
+## Install
+
+The builds aren't signed with a paid developer certificate, so macOS and Windows warn you the first time you open BingWall. The steps below show how to open it anyway.
+
+Only do this if you trust BingWall. It collects no data and has no telemetry. It only talks to Bing (to fetch the daily image), to GitHub (to check for updates) and to your chosen search engine when you search. The code is all here, so you can check it yourself.
+
+### macOS
+
+1. Open the `.dmg` and drag **BingWall** to **Applications**.
+2. Open BingWall.
+
+If macOS says **"BingWall" Not Opened** ("Apple could not verify "BingWall" is free of malware"), click **Done** and use one of these fixes:
+
+1. **Open Anyway (recommended):** open BingWall once so macOS blocks it, then go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to the BingWall message. Confirm, and BingWall opens.
+2. **Terminal:** remove the quarantine flag, then open BingWall as usual:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/BingWall.app
+   ```
+
+Why: the Mac build has no Apple Developer ID signature and isn't notarized; it's only ad-hoc signed. macOS blocks apps like that when they're downloaded from the internet.
+
+You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall offers it in its tray menu, and you download and install the new `.dmg` yourself.
+
+### Windows
+
+1. Run `BingWall-Setup-<version>.exe`.
+2. If SmartScreen shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
+3. Follow the installer.
+
+The Windows build updates itself automatically.
