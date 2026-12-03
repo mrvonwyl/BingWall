@@ -18,9 +18,10 @@ permissions:
 # Both installers are built at the bumped version first; the version commit, the tag and the release
 # are only pushed once both builds have passed, so a failed build leaves nothing behind.
 jobs:
+  # Releases only ever come from main: a manual run on any other branch skips every job.
   version:
     runs-on: ubuntu-latest
-    if: github.actor == 'mrvonwyl'
+    if: github.actor == 'mrvonwyl' && github.ref == 'refs/heads/main'
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
