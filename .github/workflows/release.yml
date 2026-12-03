@@ -147,6 +147,7 @@ jobs:
           gh release create "v$version" \
             --title "BingWall $version" \
             --generate-notes \
+            --notes-file .github/release-notes.md \
             --latest \
             "release/BingWall-Setup-$version.exe" \
             "release/BingWall-Setup-$version.exe.blockmap" \
