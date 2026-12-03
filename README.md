@@ -22,7 +22,7 @@ Only do this if you trust BingWall. It collects no data and has no telemetry. It
 1. Open the `.dmg` and drag **BingWall** to **Applications**.
 2. Open BingWall.
 
-If macOS says **"BingWall" Not Opened** ("Apple could not verify "BingWall" is free of malware"), click **Done** and use one of these fixes:
+If macOS says **"BingWall" Not Opened** ("Apple could not verify “BingWall” is free of malware"), click **Done** and use one of these fixes:
 
 1. **Open Anyway (recommended):** open BingWall once so macOS blocks it, then go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to the BingWall message. Confirm, and BingWall opens.
 2. **Terminal:** remove the quarantine flag, then open BingWall as usual:
@@ -33,7 +33,7 @@ If macOS says **"BingWall" Not Opened** ("Apple could not verify "BingWall" is f
 
 Why: the Mac build has no Apple Developer ID signature and isn't notarized; it's only ad-hoc signed. macOS blocks apps like that when they're downloaded from the internet.
 
-You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall offers it in its tray menu, and you download and install the new `.dmg` yourself.
+You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall offers it in its menu bar menu, and you download and install the new `.dmg` yourself.
 
 ### Windows
 
