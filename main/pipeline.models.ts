@@ -17,8 +17,9 @@ export type RunDailyUpdateDeps = {
   saveImage: (folder: string, date: string, data: ArrayBuffer) => Promise<string>;
   // The applier host's `apply`: resolves with the outcome, never rejects for an apply failure.
   setWallpaper: (imagePath: string) => Promise<ApplyOutcome>;
-  listImageDates: (folder: string) => Promise<string[]>;
-  deleteImage: (folder: string, date: string) => Promise<void>;
+  // The `.jpg` file names in the data folder.
+  listImageFiles: (folder: string) => Promise<string[]>;
+  deleteImage: (folder: string, fileName: string) => Promise<void>;
   readState: (folder: string) => Promise<WallpaperState | null>;
   writeState: (folder: string, state: WallpaperState) => Promise<void>;
   // Aborted when a newer refresh replaces this one.

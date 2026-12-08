@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveImagePath } from './storage.js';
 import type { DownloadWallpaperDeps, DownloadWallpaperResult } from './download.models.js';
 import type { StoredImageMetadata } from './storage.models.js';
 
@@ -14,10 +15,9 @@ export function buildDownloadFilename(metadata: StoredImageMetadata): string {
 
 export async function downloadWallpaper(
   metadata: StoredImageMetadata,
-  imagePath: string,
   deps: DownloadWallpaperDeps,
 ): Promise<DownloadWallpaperResult> {
   const destinationPath = path.join(deps.downloadsFolder, buildDownloadFilename(metadata));
-  await deps.copyFile(imagePath, destinationPath);
+  await deps.copyFile(resolveImagePath(deps.dataFolder, metadata), destinationPath);
   return { destinationPath };
 }

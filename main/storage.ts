@@ -71,7 +71,7 @@ export async function writeMetadata(folder: string, entries: StoredImageMetadata
 
 export async function saveImage(folder: string, date: string, data: ArrayBuffer): Promise<string> {
   await fs.mkdir(folder, { recursive: true });
-  const imagePath = path.join(folder, `${date}.jpg`);
+  const imagePath = resolveImagePath(folder, { date });
   // Written beside the target and renamed into place, so a half-written image never shows up in history.
   // The name is unique per call because downloads of the same date can overlap across refreshes.
   const tempFile = `${imagePath}.${process.pid}.${randomUUID()}.tmp`;
@@ -104,10 +104,19 @@ async function renameRetryingWhileLocked(from: string, to: string): Promise<void
   }
 }
 
-export async function listImageDates(folder: string): Promise<string[]> {
+// The one place that decides which file in the data folder holds an entry's image.
+export function storedImageFileName(entry: Pick<StoredImageMetadata, 'date' | 'fileName'>): string {
+  return entry.fileName ?? `${entry.date}.jpg`;
+}
+
+export function resolveImagePath(folder: string, entry: Pick<StoredImageMetadata, 'date' | 'fileName'>): string {
+  return path.join(folder, storedImageFileName(entry));
+}
+
+export async function listImageFiles(folder: string): Promise<string[]> {
   try {
     const files = await fs.readdir(folder);
-    return files.filter((file) => file.endsWith('.jpg')).map((file) => file.slice(0, -'.jpg'.length));
+    return files.filter((file) => file.endsWith('.jpg'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return [];
@@ -116,6 +125,6 @@ export async function listImageDates(folder: string): Promise<string[]> {
   }
 }
 
-export async function deleteImage(folder: string, date: string): Promise<void> {
-  await fs.unlink(path.join(folder, `${date}.jpg`));
+export async function deleteImage(folder: string, fileName: string): Promise<void> {
+  await fs.unlink(path.join(folder, fileName));
 }

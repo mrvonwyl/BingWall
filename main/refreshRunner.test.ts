@@ -166,9 +166,9 @@ describe('createRefreshRunner', () => {
             appliedMarkets.push(files.get(/(\d{4}-\d{2}-\d{2})/.exec(imagePath)![1])!);
             return { kind: 'applied' };
           },
-          listImageDates: async () => [...files.keys()],
-          deleteImage: async (_folder, date) => {
-            files.delete(date);
+          listImageFiles: async () => [...files.keys()].map((date) => `${date}.jpg`),
+          deleteImage: async (_folder, fileName) => {
+            files.delete(fileName.replace(/\.jpg$/, ''));
           },
           readState: async () => state,
           writeState: async (_folder, next) => {
@@ -228,7 +228,7 @@ describe('createRefreshRunner', () => {
           writeMetadata: async () => undefined,
           saveImage: async (_folder, date) => `data/${date}.jpg`,
           setWallpaper: async () => (runNumber === 1 ? firstApply.promise : { kind: 'applied' }),
-          listImageDates: async () => [],
+          listImageFiles: async () => [],
           deleteImage: async () => undefined,
           readState: async () => null,
           writeState: async () => {

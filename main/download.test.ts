@@ -30,10 +30,11 @@ describe('buildDownloadFilename', () => {
 });
 
 describe('downloadWallpaper', () => {
-  it('copies the image file into the downloads folder under the sanitized filename', async () => {
+  it('copies a legacy entry\'s YYYY-MM-DD.jpg into the downloads folder under the sanitized filename', async () => {
     const copyFile = vi.fn(async () => undefined);
 
-    const result = await downloadWallpaper(entry(), fake('Pictures', 'BingWallpapers', '2026-08-16.jpg'), {
+    const result = await downloadWallpaper(entry(), {
+      dataFolder: fake('Pictures', 'BingWallpapers'),
       downloadsFolder: fake('Downloads'),
       copyFile,
     });
@@ -41,6 +42,21 @@ describe('downloadWallpaper', () => {
     expect(result).toEqual({ destinationPath: fake('Downloads', '2026-08-16_Matterhorn, Switzerland.jpg') });
     expect(copyFile).toHaveBeenCalledWith(
       fake('Pictures', 'BingWallpapers', '2026-08-16.jpg'),
+      fake('Downloads', '2026-08-16_Matterhorn, Switzerland.jpg'),
+    );
+  });
+
+  it('copies an entry with a recorded file name from that file', async () => {
+    const copyFile = vi.fn(async () => undefined);
+
+    await downloadWallpaper(entry({ fileName: '2026-08-16_Stored name.jpg' }), {
+      dataFolder: fake('Pictures', 'BingWallpapers'),
+      downloadsFolder: fake('Downloads'),
+      copyFile,
+    });
+
+    expect(copyFile).toHaveBeenCalledWith(
+      fake('Pictures', 'BingWallpapers', '2026-08-16_Stored name.jpg'),
       fake('Downloads', '2026-08-16_Matterhorn, Switzerland.jpg'),
     );
   });

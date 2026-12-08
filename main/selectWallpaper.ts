@@ -1,4 +1,4 @@
-import path from 'node:path';
+import { resolveImagePath } from './storage.js';
 import type { Settings } from './settings.models.js';
 import type { SelectWallpaperDeps, SelectWallpaperResult } from './selectWallpaper.models.js';
 import type { StoredImageMetadata } from './storage.models.js';
@@ -11,7 +11,7 @@ export async function selectWallpaper(date: string, deps: SelectWallpaperDeps): 
     return null;
   }
 
-  const imagePath = path.join(deps.dataFolder, `${date}.jpg`);
+  const imagePath = resolveImagePath(deps.dataFolder, metadata);
   const outcome = await deps.setWallpaper(imagePath);
   if (outcome.kind === 'superseded') {
     return { status: 'superseded' };

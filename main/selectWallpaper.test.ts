@@ -53,6 +53,18 @@ describe('selectWallpaper', () => {
     });
   });
 
+  it('applies an entry with a recorded file name from that file', async () => {
+    const named = { ...entry('2026-08-15'), fileName: '2026-08-15_Matterhorn, Switzerland.jpg' };
+    const deps = buildDeps({ kind: 'applied' });
+    deps.readMetadata.mockResolvedValue([entry('2026-08-16'), named]);
+
+    const result = await selectWallpaper('2026-08-15', deps);
+
+    const namedPath = fake('Pictures', 'BingWallpapers', '2026-08-15_Matterhorn, Switzerland.jpg');
+    expect(deps.setWallpaper).toHaveBeenCalledWith(namedPath);
+    expect(result).toMatchObject({ status: 'applied', metadata: named, imagePath: namedPath });
+  });
+
   it('writes no state and reports superseded when a newer request replaced this one', async () => {
     const deps = buildDeps({ kind: 'superseded' });
 
