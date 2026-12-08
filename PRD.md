@@ -30,7 +30,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 1. As a user, I want the app to automatically download and set today's Bing wallpaper without me doing anything, so I always have a fresh wallpaper.
 2. As a user, I want the app to keep running quietly in the system tray and start on login, so I don't have to remember to launch it.
 3. As a user, I want to see the current wallpaper's date, title, description, and copyright info in the app window, so I know what I'm looking at.
-4. As a user, I want to browse the last 8 days of wallpapers and pick one to set as my current wallpaper, so I can revisit an image I liked.
+4. As a user, I want to browse my stored wallpapers (the last 8 days by default, or every image since I turned on "Keep all wallpapers") and pick one to set as my current wallpaper, so I can revisit an image I liked.
 5. As a user, I want to control whether a genuinely new daily image auto-overrides my manual pick (a toggle), so I can decide whether "today's image" always wins or my choice sticks.
 6. As a user, I want a manual refresh button that shows me an error if the fetch fails, so I can troubleshoot without being nagged by background failures.
 7. As a user, I want a one-click way to export/copy the currently displayed image into my Downloads folder (named with its date and location), so I can reuse it elsewhere.
@@ -49,7 +49,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Store images and metadata under `%USERPROFILE%\Pictures\BingWallpapers\` (macOS: `~/Pictures/BingWallpapers/`)
 - Images named `YYYY-MM-DD_<location>.jpg` (e.g. `2026-12-02_Die Altstadt von Valletta, Malta.jpg`), the same name the Download action uses. Characters Windows or macOS reject in file names become spaces, trailing dots and spaces are dropped, and a long location is shortened (at a word where possible) so the path stays well under Windows' 260-character limit; an image without a location is named `YYYY-MM-DD.jpg`
 - A single `metadata.json` index holds title/description/copyright/copyright-link for all retained entries, plus each image's file name (`fileName`). An entry without `fileName` was stored under the earlier `YYYY-MM-DD.jpg` naming and still resolves to that file
-- Retain at most 8 images/entries (matching the Bing API window); prune older ones automatically
+- By default, retain the newest 8 images/entries (matching the Bing API window) plus the selected wallpaper, and prune older ones automatically; with "Keep all wallpapers" on, retain every image as an archive (see History & manual selection). Pruning deletes any `.jpg` in the data folder that no retained entry references
 - Settings persist as a two-tier config: a small bootstrap pointer file in `%APPDATA%\BingWall\` (macOS: `~/Library/Application Support/BingWall/`) holding the current data-folder path, and a full `settings.json` co-located inside the data folder itself (for easy single-folder backup)
 
 ### Wallpaper application
