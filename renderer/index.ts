@@ -1,5 +1,5 @@
 import "./index.models.js";
-import { stripOffset } from "./gallery.js";
+import { stripOffset, thumbnailsToLoad } from "./gallery.js";
 import { creditQuery, searchUrl } from "./search.js";
 import type {
   HistoryItemPayload,
@@ -8,6 +8,12 @@ import type {
   Settings,
   StoredImageMetadata,
 } from "./index.models.js";
+
+// Seven thumbnails fill the viewport (see .history-thumbnail in index.css). The selection
+// sits in the middle, so a radius of three viewport widths loads the visible thumbnails and
+// about two and a half viewport widths beyond each edge, ahead of where navigation goes next.
+const THUMBNAILS_PER_VIEW = 7;
+const THUMBNAIL_LOAD_RADIUS = 3 * THUMBNAILS_PER_VIEW;
 
 // Gallery items in chronological order (oldest left, newest right).
 let historyItems: HistoryItemPayload[] = [];
@@ -144,10 +150,9 @@ function buildThumbnail(
     `${item.metadata.title} (${formatDate(item.metadata.date)})`,
   );
 
+  // No src yet: loadNearbyThumbnails sets it once the selection comes near this thumbnail.
   const img = document.createElement("img");
-  img.src = item.imageUrl;
   img.alt = "";
-  img.loading = "lazy";
   img.decoding = "async";
 
   const date = document.createElement("span");
@@ -181,7 +186,28 @@ function renderSelection(animate: boolean): void {
     renderWallpaperInfo(item.metadata, item.imageUrl);
   }
 
+  loadNearbyThumbnails(thumbnails);
   centerSelection(animate);
+}
+
+// Gives the thumbnails near the selection their image, so a large archive doesn't load and
+// decode every full-size image when the window opens. Native lazy loading isn't used: the
+// strip is clipped by its viewport and moved with a transform, which leaves it to guess what
+// is near. A thumbnail keeps its image once set, so moving back never reloads it.
+function loadNearbyThumbnails(thumbnails: HTMLElement[]): void {
+  const indices = thumbnailsToLoad({
+    itemCount: historyItems.length,
+    selectedIndex,
+    radius: THUMBNAIL_LOAD_RADIUS,
+  });
+
+  for (const index of indices) {
+    const img = thumbnails[index]?.querySelector("img");
+    const item = historyItems[index];
+    if (img && item && !img.hasAttribute("src")) {
+      img.src = item.imageUrl;
+    }
+  }
 }
 
 // Slides the strip so the selected thumbnail sits in the middle of the viewport,
