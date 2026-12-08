@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readSettings, readSettingsInOrder, updateSettings, writeSettings } from './settings.js';
+import { readSettings, readSettingsInOrder, refreshAfterSettingsChange, updateSettings, writeSettings } from './settings.js';
+import { DEFAULT_SETTINGS } from './settings.models.js';
 
 describe('readSettings', () => {
   it('returns the default settings when no settings file exists yet', async () => {
@@ -180,5 +181,42 @@ describe('readSettings keep all wallpapers', () => {
     const result = await readSettings(tempFolder);
 
     expect(result).toEqual({ dailyAutoRefresh: false, resolutionOverride: 'UHD', market: 'en-US', startMinimized: false, searchEngine: 'bing', keepAllWallpapers: false });
+  });
+});
+
+describe('refreshAfterSettingsChange', () => {
+  const settings = (change: Partial<typeof DEFAULT_SETTINGS> = {}) => ({ ...DEFAULT_SETTINGS, ...change });
+
+  it('starts an ordinary refresh when keep all wallpapers is switched off, so history is trimmed at once', () => {
+    const update = { previous: settings({ keepAllWallpapers: true }), next: settings({ keepAllWallpapers: false }) };
+
+    expect(refreshAfterSettingsChange(update)).toEqual({ replaceExisting: false });
+  });
+
+  it('starts no refresh when keep all wallpapers is switched on', () => {
+    const update = { previous: settings({ keepAllWallpapers: false }), next: settings({ keepAllWallpapers: true }) };
+
+    expect(refreshAfterSettingsChange(update)).toBeNull();
+  });
+
+  it('starts a market switch when the market changes', () => {
+    const update = { previous: settings({ market: 'de-DE' }), next: settings({ market: 'en-US' }) };
+
+    expect(refreshAfterSettingsChange(update)).toEqual({ replaceExisting: true });
+  });
+
+  it('starts one market switch when the market changes as keep all wallpapers is switched off', () => {
+    const update = {
+      previous: settings({ market: 'de-DE', keepAllWallpapers: true }),
+      next: settings({ market: 'en-US', keepAllWallpapers: false }),
+    };
+
+    expect(refreshAfterSettingsChange(update)).toEqual({ replaceExisting: true });
+  });
+
+  it('starts no refresh for any other change', () => {
+    const update = { previous: settings(), next: settings({ dailyAutoRefresh: false, startMinimized: false }) };
+
+    expect(refreshAfterSettingsChange(update)).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
 import { ApplyFailedError } from './applier/applierHost.js';
 import { buildImageUrl, downloadImage, fetchBingImages, toStoredMetadata } from './bing.js';
 import { pruneOrphanedImages } from './history.js';
-import { resolveImagePath, storedImageFileName, upsertMetadata } from './storage.js';
+import { resolveImagePath, storedImageFileName } from './storage.js';
+import { MAX_RETAINED_ENTRIES } from './storage.models.js';
 import type { StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipeline.models.js';
@@ -128,11 +129,13 @@ async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<I
   return selected ?? jobs[0];
 }
 
-// The stored history with this run's downloads upserted, capped at the retention limit unless every wallpaper
-// is kept. A failed date drops out of history. The selected wallpaper is the exception to both: it stays beyond
-// the cap, in its date-ordered place, so history and the current-wallpaper lookup keep showing what is on the
-// desktop, and it survives its own failed download while its image is still on disk. With every wallpaper kept,
-// any stored date survives its failed download that way, so a flaky network never costs an archived image.
+// The stored history with this run's downloads upserted by date, capped at the newest MAX_RETAINED_ENTRIES
+// unless every wallpaper is kept. The cap applies whether or not anything was downloaded, so the first refresh
+// after keep-all is switched off trims the archive. A failed date drops out of history. The selected wallpaper
+// is the exception to both: it stays beyond the cap, in its date-ordered place, so history and the
+// current-wallpaper lookup keep showing what is on the desktop, and it survives its own failed download while
+// its image is still on disk. With every wallpaper kept, any stored date survives its failed download that way,
+// so a flaky network never costs an archived image.
 function retainedMetadata(
   stored: StoredImageMetadata[],
   jobs: ImageJob[],
@@ -141,21 +144,24 @@ function retainedMetadata(
   selectedDate: string | undefined,
   keepAll: boolean,
 ): StoredImageMetadata[] {
-  let retained = stored.filter(
-    (entry) =>
-      !failedDates.has(entry.date) ||
-      ((keepAll || entry.date === selectedDate) && imageFiles.includes(storedImageFileName(entry))),
-  );
-  // Oldest first, so the newest ends up at the front of the history.
-  for (const job of [...jobs].reverse()) {
-    if (job.downloaded && !failedDates.has(job.metadata.date)) {
-      retained = keepAll
-        ? [job.metadata, ...retained.filter((entry) => entry.date !== job.metadata.date)]
-        : upsertMetadata(retained, job.metadata, selectedDate);
+  const keepsFailed = (entry: StoredImageMetadata) =>
+    (keepAll || entry.date === selectedDate) && imageFiles.includes(storedImageFileName(entry));
+  const byDate = new Map<string, StoredImageMetadata>();
+  for (const entry of stored) {
+    if (!failedDates.has(entry.date) || keepsFailed(entry)) {
+      byDate.set(entry.date, entry);
     }
   }
-  // A kept entry whose re-download failed was passed by the upserts of newer and older dates alike.
-  return retained.sort((a, b) => b.date.localeCompare(a.date));
+  for (const job of jobs) {
+    if (job.downloaded && !failedDates.has(job.metadata.date)) {
+      byDate.set(job.metadata.date, job.metadata);
+    }
+  }
+  const newestFirst = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+  if (keepAll) {
+    return newestFirst;
+  }
+  return newestFirst.filter((entry, index) => index < MAX_RETAINED_ENTRIES || entry.date === selectedDate);
 }
 
 // The selected wallpaper's file, which the desktop may still show even when its entry has left history.
