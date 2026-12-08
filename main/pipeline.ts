@@ -1,7 +1,7 @@
 import { ApplyFailedError } from './applier/applierHost.js';
 import { buildImageUrl, downloadImage, fetchBingImages, toStoredMetadata } from './bing.js';
 import { pruneOrphanedImages } from './history.js';
-import { resolveImagePath, storedImageFileName, upsertMetadata } from './storage.js';
+import { buildImageFileName, resolveImagePath, storedImageFileName, upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipeline.models.js';
@@ -29,14 +29,15 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
     if (storedEntry?.title === metadata.title && !deps.replaceExisting) {
       return { metadata, downloaded: false, replacedStored: false, landed: Promise.resolve(resolveImagePath(deps.dataFolder, storedEntry)) };
     }
+    const fileName = buildImageFileName(metadata);
     const landed = untilAborted(downloadImage(deps.fetchImpl, buildImageUrl(entry, resolution), signal), signal).then(
       (data) => {
         signal?.throwIfAborted();
-        return deps.saveImage(deps.dataFolder, metadata.date, data);
+        return deps.saveImage(deps.dataFolder, fileName, data);
       },
     );
     const replacedStored = storedEntry !== undefined && storedEntry.title !== metadata.title;
-    return { metadata, downloaded: true, replacedStored, landed };
+    return { metadata: { ...metadata, fileName }, downloaded: true, replacedStored, landed };
   });
 
   // Handles every download's outcome from the start, so none counts as unhandled while the target is chosen.

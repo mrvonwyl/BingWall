@@ -69,9 +69,10 @@ export async function writeMetadata(folder: string, entries: StoredImageMetadata
   await fs.rename(tempFile, target);
 }
 
-export async function saveImage(folder: string, date: string, data: ArrayBuffer): Promise<string> {
+// Writes the image as `fileName` in the data folder; the name comes from `buildImageFileName`.
+export async function saveImage(folder: string, fileName: string, data: ArrayBuffer): Promise<string> {
   await fs.mkdir(folder, { recursive: true });
-  const imagePath = resolveImagePath(folder, { date });
+  const imagePath = path.join(folder, fileName);
   // Written beside the target and renamed into place, so a half-written image never shows up in history.
   // The name is unique per call because downloads of the same date can overlap across refreshes.
   const tempFile = `${imagePath}.${process.pid}.${randomUUID()}.tmp`;
@@ -102,6 +103,40 @@ async function renameRetryingWhileLocked(from: string, to: string): Promise<void
       await new Promise((resolve) => setTimeout(resolve, RENAME_BACKOFF_MS * attempt));
     }
   }
+}
+
+const UNSAFE_FILENAME_CHARS = /[<>:"/\\|?*\x00-\x1F]/g;
+// In UTF-8 bytes, which also bounds the UTF-16 length Windows counts against its 260-character path limit.
+// macOS allows 255 bytes per file name, which this leaves room for along with the date and a temp suffix.
+const MAX_LOCATION_BYTES = 100;
+
+// The name an entry's image is saved under: `YYYY-MM-DD_<location>.jpg`, or `YYYY-MM-DD.jpg` without a
+// location. Download names its copy the same way, so the two always match.
+export function buildImageFileName(entry: Pick<StoredImageMetadata, 'date' | 'description'>): string {
+  const location = capLocation(entry.description.replace(UNSAFE_FILENAME_CHARS, ' ').replace(/\s+/g, ' ').trim())
+    // Windows drops trailing dots and spaces from a file name, so the name on disk would differ.
+    .replace(/[. ]+$/, '');
+  return location ? `${entry.date}_${location}.jpg` : `${entry.date}.jpg`;
+}
+
+// Cuts at a word boundary where one falls in the second half of what fits, otherwise mid-word, never inside
+// a character.
+function capLocation(location: string): string {
+  if (Buffer.byteLength(location) <= MAX_LOCATION_BYTES) {
+    return location;
+  }
+  let fitting = '';
+  for (const char of location) {
+    if (Buffer.byteLength(fitting + char) > MAX_LOCATION_BYTES) {
+      break;
+    }
+    fitting += char;
+  }
+  if (location[fitting.length] === ' ') {
+    return fitting;
+  }
+  const lastSpace = fitting.lastIndexOf(' ');
+  return lastSpace >= fitting.length / 2 ? fitting.slice(0, lastSpace) : fitting;
 }
 
 // The one place that decides which file in the data folder holds an entry's image.

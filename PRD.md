@@ -47,7 +47,8 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 ### Local storage
 - Store images and metadata under `%USERPROFILE%\Pictures\BingWallpapers\` (macOS: `~/Pictures/BingWallpapers/`)
-- Images named `YYYY-MM-DD.jpg`; a single `metadata.json` index holds title/description/copyright/copyright-link for all retained entries
+- Images named `YYYY-MM-DD_<location>.jpg` (e.g. `2026-12-02_Die Altstadt von Valletta, Malta.jpg`), the same name the Download action uses. Characters Windows or macOS reject in file names become spaces, trailing dots and spaces are dropped, and a long location is shortened (at a word where possible) so the path stays well under Windows' 260-character limit; an image without a location is named `YYYY-MM-DD.jpg`
+- A single `metadata.json` index holds title/description/copyright/copyright-link for all retained entries, plus each image's file name (`fileName`). An entry without `fileName` was stored under the earlier `YYYY-MM-DD.jpg` naming and still resolves to that file
 - Retain at most 8 images/entries (matching the Bing API window); prune older ones automatically
 - Settings persist as a two-tier config: a small bootstrap pointer file in `%APPDATA%\BingWall\` (macOS: `~/Library/Application Support/BingWall/`) holding the current data-folder path, and a full `settings.json` co-located inside the data folder itself (for easy single-folder backup)
 
