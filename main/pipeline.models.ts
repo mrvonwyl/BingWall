@@ -23,6 +23,8 @@ export type RunDailyUpdateDeps = {
   // The `.jpg` file names in the data folder.
   listImageFiles: (folder: string) => Promise<string[]>;
   deleteImage: (folder: string, fileName: string) => Promise<void>;
+  // Renames an image in the data folder; rejects with the file system's error code, e.g. ENOENT or EBUSY.
+  renameImage: (folder: string, fromFileName: string, toFileName: string) => Promise<void>;
   readState: (folder: string) => Promise<WallpaperState | null>;
   writeState: (folder: string, state: WallpaperState) => Promise<void>;
   // Aborted when a newer refresh replaces this one.

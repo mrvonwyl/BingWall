@@ -5,6 +5,8 @@ import type { RunDailyUpdateDeps } from './pipeline.models.js';
 import type { HPImageArchiveResponse, StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import { ApplyFailedError } from './applier/applierHost.js';
+import { getCurrentWallpaper } from './currentWallpaper.js';
+import { getHistory } from './history.js';
 
 const sampleResponse: HPImageArchiveResponse = {
   images: [
@@ -102,6 +104,7 @@ function buildDeps(overrides: Partial<RunDailyUpdateDeps> = {}): RunDailyUpdateD
     setWallpaper: vi.fn(async (): Promise<ApplyOutcome> => ({ kind: 'applied' })),
     listImageFiles: vi.fn(async () => ['2026-08-16_Sample place.jpg']),
     deleteImage: vi.fn(async () => undefined),
+    renameImage: vi.fn(async () => undefined),
     readState: vi.fn(async () => null),
     writeState: vi.fn(async () => undefined),
     ...overrides,
@@ -602,12 +605,16 @@ describe('runDailyUpdate', () => {
   });
 
   describe('keeping the selected wallpaper in history', () => {
-    const storedEntry = (date: string) => ({
+    // The file a refresh saves a date's image under, and what `storedEntry` records.
+    const savedName = (date: string) => `${date}_Place ${date}.jpg`;
+
+    const storedEntry = (date: string): StoredImageMetadata => ({
       date,
       title: `Title ${date}`,
       description: `Place ${date}`,
       copyright: '© Someone',
       copyrightlink: `https://www.bing.com/search?q=${date}`,
+      fileName: savedName(date),
     });
 
     // Bing's answer for a single day, as an `HPImageArchive` response.
@@ -641,7 +648,7 @@ describe('runDailyUpdate', () => {
     function memoryStore(entries: ReturnType<typeof storedEntry>[], selectedDate: string | null) {
       const store = {
         metadata: entries,
-        files: new Set(entries.map((entry) => `${entry.date}.jpg`)),
+        files: new Set(entries.map((entry) => entry.fileName ?? `${entry.date}.jpg`)),
         state: selectedDate ? { selectedDate } : null,
       };
       const deps: Partial<RunDailyUpdateDeps> = {
@@ -656,6 +663,10 @@ describe('runDailyUpdate', () => {
         listImageFiles: vi.fn(async () => [...store.files]),
         deleteImage: vi.fn(async (_folder: string, fileName: string) => {
           store.files.delete(fileName);
+        }),
+        renameImage: vi.fn(async (_folder: string, from: string, to: string) => {
+          store.files.delete(from);
+          store.files.add(to);
         }),
         readState: vi.fn(async () => store.state),
         writeState: vi.fn(async (_folder: string, state: { selectedDate: string }) => {
@@ -681,7 +692,7 @@ describe('runDailyUpdate', () => {
         '2026-08-08',
       ]);
       expect(memory.store.metadata.at(-1)).toEqual(storedEntry('2026-08-08'));
-      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
       expect(deps.setWallpaper).not.toHaveBeenCalled();
       expect(result.wallpaperChanged).toBe(false);
     });
@@ -697,8 +708,8 @@ describe('runDailyUpdate', () => {
         '2026-08-18', '2026-08-17', '2026-08-16', '2026-08-15', '2026-08-14', '2026-08-13', '2026-08-12', '2026-08-11',
         '2026-08-08',
       ]);
-      expect(memory.store.files.has('2026-08-08.jpg')).toBe(true);
-      expect(memory.deps.deleteImage).toHaveBeenCalledWith(expect.any(String), '2026-08-10.jpg');
+      expect(memory.store.files.has(savedName('2026-08-08'))).toBe(true);
+      expect(memory.deps.deleteImage).toHaveBeenCalledWith(expect.any(String), savedName('2026-08-10'));
     });
 
     it('keeps history at 8 when the selected date is among the newest 8', async () => {
@@ -710,7 +721,7 @@ describe('runDailyUpdate', () => {
       expect(writtenDates(deps)).toEqual([
         '2026-08-16', '2026-08-15', '2026-08-14', '2026-08-13', '2026-08-12', '2026-08-11', '2026-08-10', '2026-08-09',
       ]);
-      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
     });
 
     it('trims the old pick once daily auto-refresh applies the new image', async () => {
@@ -723,7 +734,7 @@ describe('runDailyUpdate', () => {
       expect(memory.store.state).toEqual({ selectedDate: '2026-08-16' });
       expect(writtenDates(deps)).toHaveLength(8);
       expect(writtenDates(deps)).not.toContain('2026-08-08');
-      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
       expect(result.wallpaperChanged).toBe(true);
     });
 
@@ -738,8 +749,8 @@ describe('runDailyUpdate', () => {
       expect(writtenDates(deps)).toEqual([
         '2026-08-17', '2026-08-16', '2026-08-15', '2026-08-14', '2026-08-13', '2026-08-12', '2026-08-11', '2026-08-10',
       ]);
-      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-09.jpg');
-      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-09'));
+      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
     });
 
     it('re-applies on a market switch as before and keeps whatever ends up selected', async () => {
@@ -758,7 +769,7 @@ describe('runDailyUpdate', () => {
       expect(memory.store.state).toEqual({ selectedDate: '2026-08-16' });
       expect(writtenDates(deps)).toHaveLength(8);
       expect(writtenDates(deps)[0]).toBe('2026-08-16');
-      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
     });
 
     it('keeps the old selection on a market switch whose apply was superseded', async () => {
@@ -776,7 +787,7 @@ describe('runDailyUpdate', () => {
       expect(memory.store.state).toEqual({ selectedDate: '2026-08-08' });
       expect(writtenDates(deps)).toHaveLength(9);
       expect(writtenDates(deps).at(-1)).toBe('2026-08-08');
-      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
     });
 
     it('keeps an entry selected while the trimmed metadata was being written', async () => {
@@ -802,7 +813,7 @@ describe('runDailyUpdate', () => {
         '2026-08-16', '2026-08-15', '2026-08-14', '2026-08-13', '2026-08-12', '2026-08-11', '2026-08-10', '2026-08-09',
         '2026-08-08',
       ]);
-      expect(memory.store.files.has('2026-08-08.jpg')).toBe(true);
+      expect(memory.store.files.has(savedName('2026-08-08'))).toBe(true);
       expect(deps.deleteImage).not.toHaveBeenCalled();
     });
 
@@ -814,7 +825,7 @@ describe('runDailyUpdate', () => {
 
       expect(writtenDates(deps)).toHaveLength(8);
       expect(writtenDates(deps)).not.toContain('2026-08-08');
-      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, '2026-08-08.jpg');
+      expect(deps.deleteImage).toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-08'));
     });
 
     it('keeps the selected entry when another download in the run fails', async () => {
@@ -829,7 +840,7 @@ describe('runDailyUpdate', () => {
 
       expect(result.failedDates).toEqual(['2026-08-15']);
       expect(writtenDates(deps)).toContain('2026-08-01');
-      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, '2026-08-01.jpg');
+      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-01'));
     });
 
     it('keeps the selected entry whose own re-download failed when its image is already on disk', async () => {
@@ -845,7 +856,7 @@ describe('runDailyUpdate', () => {
       expect(deps.setWallpaper).not.toHaveBeenCalled();
       expect(writtenDates(deps)).toContain('2026-08-15');
       expect(memory.store.metadata.find((entry) => entry.date === '2026-08-15')).toEqual(storedEntry('2026-08-15'));
-      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, '2026-08-15.jpg');
+      expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, savedName('2026-08-15'));
     });
 
     describe('with keep all wallpapers on', () => {
@@ -862,12 +873,8 @@ describe('runDailyUpdate', () => {
         images: datesUpTo(newest, 8).flatMap((date) => dayResponse(date).images),
       });
 
-      // The file a refresh saves a date's image under; `eightStored()` and `storedEntry` hold legacy names.
-      const savedName = (date: string) => `${date}_Place ${date}.jpg`;
       const savedDates = (deps: Partial<RunDailyUpdateDeps>) =>
         (deps.saveImage as ReturnType<typeof vi.fn>).mock.calls.map(([, fileName]) => (fileName as string).slice(0, 10));
-      const deletedFiles = (deps: Partial<RunDailyUpdateDeps>) =>
-        (deps.deleteImage as ReturnType<typeof vi.fn>).mock.calls.map(([, fileName]) => fileName as string).sort();
 
       it('stores all 8 images Bing returns into an empty folder', async () => {
         const memory = memoryStore([], null);
@@ -889,7 +896,7 @@ describe('runDailyUpdate', () => {
         expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-18', 11));
         expect(deps.deleteImage).not.toHaveBeenCalled();
         expect([...memory.store.files].sort()).toEqual(
-          [...datesUpTo('2026-08-18', 3).map(savedName), ...datesUpTo('2026-08-15', 8).map((date) => `${date}.jpg`)].sort(),
+          [...datesUpTo('2026-08-18', 3).map(savedName), ...datesUpTo('2026-08-15', 8).map(savedName)].sort(),
         );
       });
 
@@ -907,9 +914,8 @@ describe('runDailyUpdate', () => {
         expect(result.failedDates.sort()).toEqual(['2026-08-12', '2026-08-17']);
         expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-18', 11).filter((date) => date !== '2026-08-17'));
         expect(memory.store.metadata.find((entry) => entry.date === '2026-08-12')).toEqual(storedEntry('2026-08-12'));
-        // Every entry keeps an image on disk: only the legacy files of re-downloaded dates make way for their new names.
-        expect(memory.store.metadata.every((entry: StoredImageMetadata) => memory.store.files.has(entry.fileName ?? `${entry.date}.jpg`))).toBe(true);
-        expect(deletedFiles(deps)).toEqual(['2026-08-11.jpg', '2026-08-13.jpg', '2026-08-14.jpg', '2026-08-15.jpg']);
+        expect(memory.store.metadata.every((entry: StoredImageMetadata) => memory.store.files.has(entry.fileName!))).toBe(true);
+        expect(deps.deleteImage).not.toHaveBeenCalled();
       });
 
       it('only grows history over back-to-back refreshes as the window slides, never re-downloading a stored date', async () => {
@@ -940,20 +946,18 @@ describe('runDailyUpdate', () => {
         expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-15', 11));
         expect(memory.store.metadata.find((entry) => entry.date === '2026-08-08')?.title).toBe('New market 20260808');
         expect(memory.store.metadata.slice(8)).toEqual(archive.slice(8));
-        // The re-downloaded dates' legacy files make way for their new names; the older archive stays as it is.
-        expect(deletedFiles(deps)).toEqual(datesUpTo('2026-08-15', 8).map((date) => `${date}.jpg`).sort());
-        expect([...memory.store.files].sort()).toEqual(
-          [...datesUpTo('2026-08-15', 8).map(savedName), ...archive.slice(8).map((entry) => `${entry.date}.jpg`)].sort(),
-        );
+        expect(deps.deleteImage).not.toHaveBeenCalled();
+        expect([...memory.store.files].sort()).toEqual(datesUpTo('2026-08-15', 11).map(savedName).sort());
       });
     });
   });
 
   describe('image file names', () => {
+    // A recorded file name is the current scheme's name for the entry's location.
     const named = (date: string, title: string, fileName?: string) => ({
       date,
       title,
-      description: `${title} place`,
+      description: fileName ? fileName.slice('YYYY-MM-DD_'.length, -'.jpg'.length) : `${title} place`,
       copyright: '© Someone',
       copyrightlink: 'https://www.bing.com/search?q=x',
       ...(fileName ? { fileName } : {}),
@@ -1053,9 +1057,10 @@ describe('runDailyUpdate', () => {
         arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
       }));
 
-    // An in-memory data folder whose image files are keyed by file name.
+    // An in-memory data folder whose image files are keyed by file name. A file in `locked` can't be renamed,
+    // the way Explorer or antivirus can hold one on Windows.
     function folder(metadata: StoredImageMetadata[] = [], files: string[] = []) {
-      const store = { metadata, files: new Set(files) };
+      const store = { metadata, files: new Set(files), locked: new Set<string>() };
       const deps: Partial<RunDailyUpdateDeps> = {
         readMetadata: vi.fn(async () => store.metadata),
         writeMetadata: vi.fn(async (_folder: string, written: StoredImageMetadata[]) => {
@@ -1069,9 +1074,27 @@ describe('runDailyUpdate', () => {
         deleteImage: vi.fn(async (_folder: string, fileName: string) => {
           store.files.delete(fileName);
         }),
+        renameImage: vi.fn(async (_folder: string, from: string, to: string) => {
+          if (!store.files.has(from)) {
+            throw Object.assign(new Error(`ENOENT: no such file, rename '${from}'`), { code: 'ENOENT' });
+          }
+          if (store.locked.has(from)) {
+            throw Object.assign(new Error(`EBUSY: resource busy or locked, rename '${from}'`), { code: 'EBUSY' });
+          }
+          store.files.delete(from);
+          store.files.add(to);
+        }),
       };
       return { store, deps };
     }
+
+    const legacy = (date: string): StoredImageMetadata => ({
+      date,
+      title: `Title ${date}`,
+      description: `Place ${date}`,
+      copyright: 'Someone',
+      copyrightlink: `https://www.bing.com/search?q=${date}`,
+    });
 
     it('saves every image of a first refresh as YYYY-MM-DD_<location>.jpg and records that name', async () => {
       const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
@@ -1107,16 +1130,8 @@ describe('runDailyUpdate', () => {
       expect(deps.deleteImage).not.toHaveBeenCalled();
     });
 
-    it('leaves legacy YYYY-MM-DD.jpg images where they are and saves only the new date under the new name', async () => {
-      const legacy = (date: string): StoredImageMetadata => ({
-        date,
-        title: `Title ${date}`,
-        description: `Place ${date}`,
-        copyright: 'Someone',
-        copyrightlink: `https://www.bing.com/search?q=${date}`,
-      });
-      const stored = DATES.slice(1).map(legacy);
-      const data = folder(stored, DATES.slice(1).map((date) => `${date}.jpg`));
+    it('renames legacy YYYY-MM-DD.jpg images to the new scheme and records their names, downloading none again', async () => {
+      const data = folder(DATES.slice(1).map(legacy), DATES.slice(1).map((date) => `${date}.jpg`));
       const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
       const deps = buildDeps({ ...data.deps, fetchImpl: fetchFor(responseFor(locations)) });
 
@@ -1124,12 +1139,105 @@ describe('runDailyUpdate', () => {
 
       expect(deps.saveImage).toHaveBeenCalledTimes(1);
       expect(deps.deleteImage).not.toHaveBeenCalled();
-      expect([...data.store.files].sort()).toEqual([
-        ...DATES.slice(1).map((date) => `${date}.jpg`).reverse(),
-        '2026-12-08_Place 2026-12-08.jpg',
-      ]);
-      expect(data.store.metadata[0].fileName).toBe('2026-12-08_Place 2026-12-08.jpg');
-      expect(data.store.metadata.slice(1)).toEqual(stored);
+      expect([...data.store.files].sort()).toEqual(DATES.map((date) => `${date}_Place ${date}.jpg`).reverse());
+      expect(data.store.metadata.map((entry) => [entry.date, entry.title, entry.fileName])).toEqual(
+        DATES.map((date) => [date, `Title ${date}`, `${date}_Place ${date}.jpg`]),
+      );
+    });
+
+    it('leaves an image whose rename hits a lock error on its old name, and renames it at a later refresh', async () => {
+      const data = folder(DATES.map(legacy), DATES.map((date) => `${date}.jpg`));
+      data.store.locked.add('2026-12-05.jpg');
+      const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
+      const deps = buildDeps({ ...data.deps, fetchImpl: fetchFor(responseFor(locations)) });
+
+      const result = await runDailyUpdate(deps);
+
+      expect(result.failedDates).toEqual([]);
+      expect(deps.deleteImage).not.toHaveBeenCalled();
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-05')).toEqual(legacy('2026-12-05'));
+      expect(data.store.files.has('2026-12-05.jpg')).toBe(true);
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-04')?.fileName).toBe('2026-12-04_Place 2026-12-04.jpg');
+
+      data.store.locked.clear();
+      await runDailyUpdate(buildDeps({ ...data.deps, fetchImpl: fetchFor(responseFor(locations)) }));
+
+      expect([...data.store.files].sort()).toEqual(DATES.map((date) => `${date}_Place ${date}.jpg`).reverse());
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-05')?.fileName).toBe('2026-12-05_Place 2026-12-05.jpg');
+    });
+
+    it('skips a legacy entry whose image file is missing and renames the rest', async () => {
+      const data = folder(DATES.map(legacy), DATES.filter((date) => date !== '2026-12-03').map((date) => `${date}.jpg`));
+      const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
+      const deps = buildDeps({ ...data.deps, fetchImpl: fetchFor(responseFor(locations)) });
+
+      const result = await runDailyUpdate(deps);
+
+      expect(result.failedDates).toEqual([]);
+      expect(deps.saveImage).not.toHaveBeenCalled();
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-03')).toEqual(legacy('2026-12-03'));
+      expect([...data.store.files].sort()).toEqual(
+        DATES.filter((date) => date !== '2026-12-03').map((date) => `${date}_Place ${date}.jpg`).reverse(),
+      );
+    });
+
+    it('renames the selected wallpaper\'s legacy file without pruning or re-applying it, and the readers follow', async () => {
+      // The selection is older than the newest 8, so only the selection keeps it in history.
+      const data = folder([...DATES, '2026-11-20'].map(legacy), [...DATES, '2026-11-20'].map((date) => `${date}.jpg`));
+      const readState = vi.fn(async () => ({ selectedDate: '2026-11-20' }));
+      const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
+      const deps = buildDeps({ ...data.deps, readState, dailyAutoRefresh: false, fetchImpl: fetchFor(responseFor(locations)) });
+
+      const result = await runDailyUpdate(deps);
+
+      const renamedPath = path.join(deps.dataFolder, '2026-11-20_Place 2026-11-20.jpg');
+      expect(result.wallpaperChanged).toBe(false);
+      expect(result.imagePath).toBe(path.join(deps.dataFolder, '2026-12-08_Place 2026-12-08.jpg'));
+      expect(deps.setWallpaper).not.toHaveBeenCalled();
+      expect(deps.deleteImage).not.toHaveBeenCalled();
+      expect(data.store.files.has('2026-11-20_Place 2026-11-20.jpg')).toBe(true);
+      const readers = { dataFolder: deps.dataFolder, readMetadata: data.deps.readMetadata!, readState };
+      expect((await getCurrentWallpaper(readers))?.imagePath).toBe(renamedPath);
+      expect((await getHistory(readers)).find((item) => item.metadata.date === '2026-11-20')?.imagePath).toBe(renamedPath);
+    });
+
+    it('keeps the renamed file names when a selection lands while the metadata is written', async () => {
+      const data = folder([...DATES, '2026-11-20'].map(legacy), [...DATES, '2026-11-20'].map((date) => `${date}.jpg`));
+      const state = { selectedDate: '2026-12-08' };
+      const write = data.deps.writeMetadata!;
+      const writeMetadata = vi.fn(async (folder: string, written: StoredImageMetadata[]) => {
+        // An explicit selection of the oldest entry lands while the first write is under way.
+        state.selectedDate = '2026-11-20';
+        await write(folder, written);
+      });
+      const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
+      const deps = buildDeps({
+        ...data.deps,
+        writeMetadata,
+        readState: vi.fn(async () => ({ ...state })),
+        dailyAutoRefresh: false,
+        fetchImpl: fetchFor(responseFor(locations)),
+      });
+
+      await runDailyUpdate(deps);
+
+      expect(writeMetadata).toHaveBeenCalledTimes(2);
+      expect(deps.deleteImage).not.toHaveBeenCalled();
+      expect(data.store.metadata.every((entry) => data.store.files.has(entry.fileName ?? `${entry.date}.jpg`))).toBe(true);
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-08')?.fileName).toBe('2026-12-08_Place 2026-12-08.jpg');
+    });
+
+    it('records the new name of a legacy entry whose file already carries it, e.g. after a run that stopped mid-way', async () => {
+      const files = DATES.map((date) => (date === '2026-12-06' ? '2026-12-06_Place 2026-12-06.jpg' : `${date}.jpg`));
+      const data = folder(DATES.map(legacy), files);
+      const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
+      const deps = buildDeps({ ...data.deps, fetchImpl: fetchFor(responseFor(locations)) });
+
+      await runDailyUpdate(deps);
+
+      expect(deps.deleteImage).not.toHaveBeenCalled();
+      expect([...data.store.files].sort()).toEqual(DATES.map((date) => `${date}_Place ${date}.jpg`).reverse());
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-06')?.fileName).toBe('2026-12-06_Place 2026-12-06.jpg');
     });
 
     it('saves an image whose location has unsafe characters and a trailing dot under a valid name', async () => {

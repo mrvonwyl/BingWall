@@ -172,6 +172,10 @@ describe('createRefreshRunner', () => {
           deleteImage: async (_folder, fileName) => {
             files.delete(fileName);
           },
+          renameImage: async (_folder, from, to) => {
+            files.set(to, files.get(from)!);
+            files.delete(from);
+          },
           readState: async () => state,
           writeState: async (_folder, next) => {
             state = next;
@@ -237,6 +241,7 @@ describe('createRefreshRunner', () => {
           setWallpaper: async () => (runNumber === 1 ? firstApply.promise : { kind: 'applied' }),
           listImageFiles: async () => [],
           deleteImage: async () => undefined,
+          renameImage: async () => undefined,
           readState: async () => null,
           writeState: async () => {
             events.push(`run ${runNumber} wrote state`);

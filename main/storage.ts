@@ -91,13 +91,18 @@ const LOCKED_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 const RENAME_ATTEMPTS = 4;
 const RENAME_BACKOFF_MS = 50;
 
+// Whether a file operation failed only because another process holds the file for now.
+export function isLockedError(error: unknown): boolean {
+  return LOCKED_CODES.has((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+}
+
 async function renameRetryingWhileLocked(from: string, to: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await fs.rename(from, to);
       return;
     } catch (error) {
-      if (attempt >= RENAME_ATTEMPTS || !LOCKED_CODES.has((error as NodeJS.ErrnoException).code ?? '')) {
+      if (attempt >= RENAME_ATTEMPTS || !isLockedError(error)) {
         throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, RENAME_BACKOFF_MS * attempt));
@@ -162,4 +167,9 @@ export async function listImageFiles(folder: string): Promise<string[]> {
 
 export async function deleteImage(folder: string, fileName: string): Promise<void> {
   await fs.unlink(path.join(folder, fileName));
+}
+
+// Retries while the file is briefly locked, like `saveImage`; rejects with the last error otherwise.
+export async function renameImage(folder: string, fromFileName: string, toFileName: string): Promise<void> {
+  await renameRetryingWhileLocked(path.join(folder, fromFileName), path.join(folder, toFileName));
 }

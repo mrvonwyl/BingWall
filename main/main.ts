@@ -23,7 +23,7 @@ import type { Settings } from './settings.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
 import { readState, writeState } from './state.js';
-import { deleteImage, getDefaultDataFolder, listImageFiles, readMetadata, relocateDataFolder, saveImage, writeMetadata } from './storage.js';
+import { deleteImage, getDefaultDataFolder, listImageFiles, readMetadata, relocateDataFolder, renameImage, saveImage, writeMetadata } from './storage.js';
 import { buildTrayMenuTemplate } from './trayMenu.js';
 import type { AvailableUpdate } from './releaseCheck.models.js';
 
@@ -227,6 +227,7 @@ async function refreshWallpaper({ replaceExisting, signal }: RefreshRun): Promis
     setWallpaper,
     listImageFiles,
     deleteImage,
+    renameImage,
     readState,
     writeState,
   });
@@ -255,9 +256,28 @@ async function performRefresh(replaceExisting = false): Promise<RefreshResult> {
     console.error('BingWall: refresh failed', error);
     result = { ok: false, error: describeRefreshError(error) };
   }
+  await forgetRenamedWallpaperPath();
 
   mainWindow?.webContents.send('refresh-result', result);
   return result;
+}
+
+// A refresh may rename the selected wallpaper's file without applying it again. Once the recorded path's file
+// is gone, a Space switch re-applies the selected entry from its new name instead. A path whose file exists
+// is kept: it may belong to a selection whose apply is under way and whose state isn't saved yet.
+async function forgetRenamedWallpaperPath(): Promise<void> {
+  const recorded = lastWallpaperPath;
+  if (recorded === null) {
+    return;
+  }
+  try {
+    await fs.access(recorded);
+  } catch {
+    // A newer apply may have recorded its own path meanwhile.
+    if (lastWallpaperPath === recorded) {
+      lastWallpaperPath = null;
+    }
+  }
 }
 
 async function safeRefreshWallpaper(): Promise<void> {

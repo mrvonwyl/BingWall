@@ -1,7 +1,7 @@
 import { ApplyFailedError } from './applier/applierHost.js';
 import { buildImageUrl, downloadImage, fetchBingImages, toStoredMetadata } from './bing.js';
 import { pruneOrphanedImages } from './history.js';
-import { buildImageFileName, resolveImagePath, storedImageFileName, upsertMetadata } from './storage.js';
+import { buildImageFileName, isLockedError, resolveImagePath, storedImageFileName, upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipeline.models.js';
@@ -76,13 +76,15 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
 
   // Read once this run's apply has settled, so a wallpaper it just applied counts as the selected one.
   let selectedDate = (await deps.readState(deps.dataFolder))?.selectedDate;
-  let retained = retain(selectedDate);
+  // Renamed before pruning, so a renamed file is never mistaken for an orphan.
+  const renamed = await renameToCurrentFileNames(retain(selectedDate), imageFiles, deps);
+  let retained = withFileNames(retain(selectedDate), renamed);
   await deps.writeMetadata(deps.dataFolder, retained);
   // An explicit selection can land while the metadata is written; its entry and image must stay too.
   const latestSelectedDate = (await deps.readState(deps.dataFolder))?.selectedDate;
   if (latestSelectedDate !== selectedDate) {
     selectedDate = latestSelectedDate;
-    retained = retain(selectedDate);
+    retained = withFileNames(retain(selectedDate), renamed);
     await deps.writeMetadata(deps.dataFolder, retained);
   }
 
@@ -90,7 +92,7 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
     dataFolder: deps.dataFolder,
     entries: retained,
     keepFileNames: selectedDate ? [appliedFileName(retained, selectedDate)] : [],
-    listImageFiles: async () => imageFiles,
+    listImageFiles: async () => imageFiles.map((file) => renamed.get(file) ?? file),
     deleteImage: deps.deleteImage,
   });
 
@@ -105,8 +107,10 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   }
 
   const newest = settled[0];
+  // Otherwise the newest entry's recorded file, which this run may have renamed.
+  const newestEntry = retained.find((entry) => entry.date === newestMetadata.date) ?? newestMetadata;
   return {
-    imagePath: newest.status === 'fulfilled' ? newest.value : resolveImagePath(deps.dataFolder, newestMetadata),
+    imagePath: newest.status === 'fulfilled' && jobs[0].downloaded ? newest.value : resolveImagePath(deps.dataFolder, newestEntry),
     metadata: newestMetadata,
     wallpaperChanged: applied?.outcome.kind === 'applied',
     failedDates: [...failedDates],
@@ -157,6 +161,48 @@ function retainedMetadata(
   }
   // A kept entry whose re-download failed was passed by the upserts of newer and older dates alike.
   return retained.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// Renames every entry's image whose file name isn't the one the current naming scheme gives, e.g. a legacy
+// `YYYY-MM-DD.jpg`. Returns the new file name by old file name. An entry with neither file on disk is skipped,
+// and a file another process holds keeps its old name until a later refresh.
+async function renameToCurrentFileNames(
+  entries: StoredImageMetadata[],
+  imageFiles: string[],
+  deps: RunDailyUpdateDeps,
+): Promise<Map<string, string>> {
+  const renamed = new Map<string, string>();
+  for (const entry of entries) {
+    const from = storedImageFileName(entry);
+    const to = buildImageFileName(entry);
+    if (from === to) {
+      continue;
+    }
+    if (!imageFiles.includes(from)) {
+      // Renamed by a run that stopped before it could record the new name.
+      if (imageFiles.includes(to)) {
+        renamed.set(from, to);
+      }
+      continue;
+    }
+    try {
+      await deps.renameImage(deps.dataFolder, from, to);
+    } catch (error) {
+      if (isLockedError(error)) {
+        continue;
+      }
+      throw error;
+    }
+    renamed.set(from, to);
+  }
+  return renamed;
+}
+
+function withFileNames(entries: StoredImageMetadata[], renamed: Map<string, string>): StoredImageMetadata[] {
+  return entries.map((entry) => {
+    const fileName = renamed.get(storedImageFileName(entry));
+    return fileName ? { ...entry, fileName } : entry;
+  });
 }
 
 // The selected wallpaper's file, which the desktop may still show even when its entry has left history.
