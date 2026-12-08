@@ -633,6 +633,11 @@ select option {
   user-select: text;
 }
 
+#updates-status {
+  font-size: 0.85rem;
+  user-select: text;
+}
+
 .text-button {
   align-self: flex-start;
   padding: 0.4rem 0.9rem;

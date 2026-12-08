@@ -36,7 +36,7 @@ describe('buildTrayMenuTemplate', () => {
     ['checking', { state: 'checking' }],
     ['up-to-date', { state: 'up-to-date' }],
     ['downloading', { state: 'downloading', version: '1.2.0' }],
-    ['check-failed', { state: 'check-failed', reason: 'offline' }],
+    ['check-failed', { state: 'check-failed', reason: 'offline', manual: true }],
     ['unavailable', { state: 'unavailable' }],
   ])('lists the existing items after it, with no update item when the update status is %s', (_case, updateStatus) => {
     expect(labels(buildTrayMenuTemplate(input({ updateStatus })))).toEqual([

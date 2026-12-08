@@ -60,7 +60,8 @@ export type UpdateStatus =
   | { state: 'ready-to-install'; version: string }
   // macOS: a newer release can be downloaded from its release page.
   | { state: 'download-available'; version: string; url: string }
-  | { state: 'check-failed'; reason: string }
+  // `manual`: a check the user started failed. Background failures stay silent.
+  | { state: 'check-failed'; reason: string; manual: boolean }
   // An unpackaged (dev) run: nothing is checked or installed.
   | { state: 'unavailable' };
 
@@ -91,6 +92,8 @@ export type BingWallAPI = {
   relocateDataFolder: (newFolder: string) => Promise<string>;
   downloadWallpaper: (date: string) => Promise<string | null>;
   getUpdateInfo: () => Promise<UpdateInfo>;
+  // Checks now (or waits for the check already running) and resolves with the resulting status.
+  checkForUpdates: () => Promise<UpdateStatus>;
   // Called with each new update status, as main pushes it.
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => void;
   // Windows: restart and install the downloaded update. macOS: open the latest release's page.

@@ -416,11 +416,14 @@ ipcMain.handle('relocate-data-folder', async (_event, newFolder: string) => {
 // Mirrors UpdateInfo in preload.models.cts and renderer/index.models.ts.
 ipcMain.handle('get-update-info', () => ({ appVersion: app.getVersion(), status: updates.status() }));
 
+// The settings pane's Check for updates: a manual check, so its failure is shown.
+ipcMain.handle('check-for-updates', () => updates.check({ manual: true }));
+
 ipcMain.handle('install-update', () => {
   updates.install();
 });
 
-// Pushed to the window as it changes, so the main-window notice follows it without a reopen.
+// Pushed to the window as it changes, so the notice and the settings pane follow it without a reopen.
 updates.onChange((status) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('update-status', status);

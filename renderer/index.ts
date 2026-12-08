@@ -2,7 +2,7 @@ import "./index.models.js";
 import { stripOffset, thumbnailsToLoad } from "./gallery.js";
 import { needsTrimConfirmation } from "./keepAllWallpapers.js";
 import { creditQuery, searchUrl } from "./search.js";
-import { updateNotice } from "./updateNotice.js";
+import { updateNotice, updatesSection } from "./updateNotice.js";
 import type {
   HistoryItemPayload,
   RefreshResultPayload,
@@ -31,6 +31,8 @@ let systemLocale: string;
 // dismissal is kept in memory only, so the notice comes back when BingWall restarts.
 let updateStatus: UpdateStatus = { state: "idle" };
 let dismissedUpdateVersion: string | null = null;
+// Counts the statuses main pushed, so an older reply can tell it was overtaken by a push.
+let updateStatusPushes = 0;
 
 function byId<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -592,18 +594,44 @@ function renderUpdateNotice(): void {
   byId("update-notice-action").textContent = notice.actionLabel;
 }
 
+// The settings pane's Updates section, which keeps offering the action after the notice is dismissed.
+function renderUpdatesSection(): void {
+  const section = updatesSection(updateStatus);
+  byId("updates-status").textContent = section.message;
+  byId<HTMLButtonElement>("updates-check-button").disabled = !section.canCheck;
+  const action = byId<HTMLButtonElement>("updates-action-button");
+  action.textContent = section.actionLabel ?? "";
+  action.hidden = section.actionLabel === null;
+}
+
+function showUpdateStatus(status: UpdateStatus): void {
+  updateStatus = status;
+  renderUpdateNotice();
+  renderUpdatesSection();
+}
+
 async function renderUpdates(): Promise<void> {
-  // Subscribed before the first read, so no change is missed. A change pushed while that read is
-  // under way is newer than its reply, which is then ignored.
-  let pushed = false;
+  // Subscribed before the first read, so no change is missed. A change pushed while a read or a
+  // check is under way is newer than its reply, which is then ignored.
   window.bingwall.onUpdateStatus((status) => {
-    pushed = true;
-    updateStatus = status;
-    renderUpdateNotice();
+    updateStatusPushes++;
+    showUpdateStatus(status);
   });
 
-  byId("update-notice-action").addEventListener("click", () => {
-    void window.bingwall.installUpdate();
+  for (const id of ["update-notice-action", "updates-action-button"]) {
+    byId(id).addEventListener("click", () => {
+      void window.bingwall.installUpdate();
+    });
+  }
+  byId("updates-check-button").addEventListener("click", () => {
+    void (async () => {
+      const pushesBefore = updateStatusPushes;
+      // A manual check: its failure is shown, unlike a background one's. Main pushes each step.
+      const status = await window.bingwall.checkForUpdates();
+      if (updateStatusPushes === pushesBefore) {
+        showUpdateStatus(status);
+      }
+    })();
   });
   byId("update-notice-dismiss").addEventListener("click", () => {
     const notice = updateNotice({ status: updateStatus, dismissedVersion: dismissedUpdateVersion });
@@ -613,10 +641,11 @@ async function renderUpdates(): Promise<void> {
     renderUpdateNotice();
   });
 
-  const { status } = await window.bingwall.getUpdateInfo();
-  if (!pushed) {
-    updateStatus = status;
-    renderUpdateNotice();
+  const pushesBefore = updateStatusPushes;
+  const { appVersion, status } = await window.bingwall.getUpdateInfo();
+  byId("app-version").textContent = `Version ${appVersion}`;
+  if (updateStatusPushes === pushesBefore) {
+    showUpdateStatus(status);
   }
 }
 

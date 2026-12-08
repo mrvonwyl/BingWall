@@ -12,8 +12,9 @@ export type UpdateStatus =
   | { state: 'ready-to-install'; version: string }
   // macOS: the unsigned app can't update itself, so a newer release is offered as a download from its release page.
   | { state: 'download-available'; version: string; url: string }
-  | { state: 'check-failed'; reason: string }
-  // An unpackaged (dev) run on Windows: the updater is never called.
+  // `manual`: a check the user started (or joined) failed. Background failures stay silent in the UI.
+  | { state: 'check-failed'; reason: string; manual: boolean }
+  // An unpackaged (dev) run: nothing is checked, and electron-updater is never called.
   | { state: 'unavailable' };
 
 // The part of electron-updater's autoUpdater that the updates module uses.
@@ -36,7 +37,7 @@ export type UpdatesDeps = {
   platform: NodeJS.Platform;
   // The running app's version, e.g. "1.2.1".
   currentVersion: string;
-  // False for `npm run dev` / `npm start`, where Windows reports `unavailable`.
+  // False for `npm run dev` / `npm start`, which report `unavailable`.
   isPackaged: boolean;
   updater: UpdaterLike;
   fetchImpl: FetchImpl;

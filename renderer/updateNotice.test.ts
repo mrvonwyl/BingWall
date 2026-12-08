@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UpdateStatus } from "./index.models.js";
-import { updateNotice } from "./updateNotice.js";
+import { updateNotice, updatesSection } from "./updateNotice.js";
 
 describe("updateNotice", () => {
   it("offers a restart once a Windows update is ready to install", () => {
@@ -37,7 +37,7 @@ describe("updateNotice", () => {
     { state: "checking" },
     { state: "up-to-date" },
     { state: "downloading", version: "1.3.0" },
-    { state: "check-failed", reason: "You're offline." },
+    { state: "check-failed", reason: "You're offline.", manual: true },
     { state: "unavailable" },
   ])("shows no notice while the status is $state", (status) => {
     expect(updateNotice({ status, dismissedVersion: null })).toBeNull();
@@ -75,5 +75,56 @@ describe("updateNotice", () => {
         dismissedVersion: "1.10.0",
       }),
     ).toBeNull();
+  });
+});
+
+describe("updatesSection", () => {
+  it.each<{ status: UpdateStatus; message: string }>([
+    { status: { state: "checking" }, message: "Checking for updates…" },
+    { status: { state: "up-to-date" }, message: "BingWall is up to date." },
+    { status: { state: "downloading", version: "1.3.0" }, message: "Downloading BingWall 1.3.0…" },
+  ])("says what is happening while the status is $status.state, with no action", ({ status, message }) => {
+    expect(updatesSection(status)).toEqual({ message, actionLabel: null, canCheck: true });
+  });
+
+  it("offers Restart to update once a Windows update is ready to install", () => {
+    expect(updatesSection({ state: "ready-to-install", version: "1.3.0" })).toEqual({
+      message: "BingWall 1.3.0 is ready.",
+      actionLabel: "Restart to update",
+      canCheck: true,
+    });
+  });
+
+  it("offers Download once a newer macOS release is out", () => {
+    expect(
+      updatesSection({
+        state: "download-available",
+        version: "1.3.0",
+        url: "https://github.com/mrvonwyl/BingWall/releases/tag/v1.3.0",
+      }),
+    ).toEqual({ message: "BingWall 1.3.0 is available.", actionLabel: "Download", canCheck: true });
+  });
+
+  it("says why a manual check failed", () => {
+    expect(updatesSection({ state: "check-failed", reason: "net::ERR_INTERNET_DISCONNECTED", manual: true })).toEqual({
+      message: "Couldn't check for updates: net::ERR_INTERNET_DISCONNECTED",
+      actionLabel: null,
+      canCheck: true,
+    });
+  });
+
+  it("shows no error for a failed background check, as for Refresh", () => {
+    const section = updatesSection({ state: "check-failed", reason: "net::ERR_INTERNET_DISCONNECTED", manual: false });
+
+    expect(section).toEqual({ message: "BingWall checks for updates every hour.", actionLabel: null, canCheck: true });
+    expect(section).toEqual(updatesSection({ state: "idle" }));
+  });
+
+  it("says updates aren't available in an unpackaged run, with nothing to check or install", () => {
+    expect(updatesSection({ state: "unavailable" })).toEqual({
+      message: "Updates aren't available in development.",
+      actionLabel: null,
+      canCheck: false,
+    });
   });
 });

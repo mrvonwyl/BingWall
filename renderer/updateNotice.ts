@@ -1,4 +1,4 @@
-import type { UpdateNotice, UpdateNoticeInput } from "./updateNotice.models.js";
+import type { UpdateNotice, UpdateNoticeInput, UpdatesSection } from "./updateNotice.models.js";
 
 // The notice for an update that can be acted on, unless it was dismissed: dismissing hides it for that
 // version until the app restarts, and only a newer version than the dismissed one brings it back.
@@ -29,6 +29,39 @@ function noticeFor(status: UpdateNoticeInput["status"]): UpdateNotice | null {
   }
   return null;
 }
+
+// The settings pane's Updates section for an update status.
+export function updatesSection(status: UpdateNoticeInput["status"]): UpdatesSection {
+  switch (status.state) {
+    case "checking":
+      return { message: "Checking for updates…", actionLabel: null, canCheck: true };
+    case "up-to-date":
+      return { message: "BingWall is up to date.", actionLabel: null, canCheck: true };
+    case "downloading":
+      return { message: `Downloading BingWall ${status.version}…`, actionLabel: null, canCheck: true };
+    case "ready-to-install":
+    case "download-available": {
+      // Worded like the notice, which the section keeps offering after the notice is dismissed.
+      const { message, actionLabel } = noticeFor(status)!;
+      return { message, actionLabel, canCheck: true };
+    }
+    case "check-failed":
+      // Only a check the user started shows its failure; background checks retry next hour.
+      return status.manual
+        ? { message: `Couldn't check for updates: ${status.reason}`, actionLabel: null, canCheck: true }
+        : NOT_CHECKED_YET;
+    case "unavailable":
+      return { message: "Updates aren't available in development.", actionLabel: null, canCheck: false };
+    case "idle":
+      return NOT_CHECKED_YET;
+  }
+}
+
+const NOT_CHECKED_YET: UpdatesSection = {
+  message: "BingWall checks for updates every hour.",
+  actionLabel: null,
+  canCheck: true,
+};
 
 // Compares "x.y.z" versions part by part, as numbers.
 function isNewer(candidate: string, than: string): boolean {

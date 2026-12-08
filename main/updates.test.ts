@@ -81,8 +81,20 @@ describe('updates on macOS', () => {
     const logError = vi.fn();
     const updates = createUpdates(deps({ fetchImpl, logError }));
 
-    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason });
+    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason, manual: false });
     expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports unavailable when unpackaged, and never checks GitHub', async () => {
+    const fetchImpl = fetchReturning(release('v1.2.0'));
+    const openExternal = vi.fn();
+    const updates = createUpdates(deps({ isPackaged: false, fetchImpl, openExternal }));
+
+    expect(updates.status()).toEqual({ state: 'unavailable' });
+    expect(await updates.check({ manual: true })).toEqual({ state: 'unavailable' });
+    updates.install();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
   it('installs by opening the release page, never calling electron-updater', async () => {
@@ -146,7 +158,17 @@ describe('updates on Windows', () => {
     });
     const updates = createUpdates(deps({ platform: 'win32', updater }));
 
-    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason: 'net::ERR_INTERNET_DISCONNECTED' });
+    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason: 'net::ERR_INTERNET_DISCONNECTED', manual: false });
+  });
+
+  it('shows the failure of a manual check that electron-updater reports through an error event', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+
+    expect(await updates.check({ manual: true })).toEqual({ state: 'check-failed', reason: 'net::ERR_INTERNET_DISCONNECTED', manual: true });
   });
 
   it('logs and reports a failed check when the updater rejects (e.g. offline or no release), without throwing', async () => {
@@ -154,7 +176,7 @@ describe('updates on Windows', () => {
     const logError = vi.fn();
     const updates = createUpdates(deps({ platform: 'win32', updater, logError }));
 
-    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'network error' });
+    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'network error', manual: false });
     expect(logError).toHaveBeenCalled();
   });
 
@@ -197,7 +219,7 @@ describe('updates on Windows', () => {
     const logError = vi.fn();
     const updates = createUpdates(deps({ platform: 'win32', updater, logError }));
 
-    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'HttpError: 404 latest.yml' });
+    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'HttpError: 404 latest.yml', manual: false });
     expect(logError).toHaveBeenCalledTimes(1);
   });
 
@@ -283,5 +305,32 @@ describe('updates on either OS', () => {
     expect(await background).toEqual(await manual);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
-});
 
+  it.each([
+    ['macOS', deps({ fetchImpl: vi.fn(async () => Promise.reject(new Error('offline'))) })],
+    ['Windows', deps({ platform: 'win32', updater: fakeUpdater(() => Promise.reject(new Error('offline'))) })],
+  ])('on %s, marks a failed check as manual only when the user started it', async (_os, osDeps) => {
+    const updates = createUpdates(osDeps);
+
+    expect(await updates.check({ manual: true })).toEqual({ state: 'check-failed', reason: 'offline', manual: true });
+    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason: 'offline', manual: false });
+  });
+
+  it('shows the failure of a background check that a manual check waited for', async () => {
+    let fail!: () => void;
+    const fetchImpl = vi.fn(
+      (_url: string) =>
+        new Promise<Awaited<ReturnType<UpdatesDeps['fetchImpl']>>>((_resolve, reject) => {
+          fail = () => reject(new Error('offline'));
+        }),
+    );
+    const updates = createUpdates(deps({ fetchImpl }));
+
+    const background = updates.check({ manual: false });
+    const manual = updates.check({ manual: true });
+    fail();
+
+    expect(await manual).toEqual({ state: 'check-failed', reason: 'offline', manual: true });
+    expect(await background).toEqual(await manual);
+  });
+});

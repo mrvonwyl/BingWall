@@ -16,3 +16,13 @@ export type UpdateNotice = {
   // A line under the message, or null for none.
   hint: string | null;
 };
+
+// The settings pane's Updates section: the status in words and the Restart / Download action, if any,
+// which runs install like the notice's button.
+export type UpdatesSection = {
+  message: string;
+  // null for no action button.
+  actionLabel: string | null;
+  // Whether Check for updates does anything: not in an unpackaged (dev) run.
+  canCheck: boolean;
+};

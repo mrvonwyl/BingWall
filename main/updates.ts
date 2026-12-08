@@ -8,12 +8,16 @@ const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)$/;
 export function createUpdates(deps: UpdatesDeps): Updates {
   const { platform, isPackaged, updater, openExternal, prepareToQuit, logError } = deps;
   const isMac = platform === 'darwin';
-  // Unpackaged (dev) runs on Windows never touch electron-updater, so they can't download or install anything.
-  const isAvailable = isMac || isPackaged;
+  // Unpackaged (dev) runs never check: on Windows they never touch electron-updater, so they can't
+  // download or install anything over the installed copy.
+  const isAvailable = isPackaged;
 
   let status: UpdateStatus = isAvailable ? { state: 'idle' } : { state: 'unavailable' };
   const listeners = new Set<(status: UpdateStatus) => void>();
   let running: Promise<UpdateStatus> | null = null;
+  // Whether the user started the running check or joined it: only their checks' failures are shown.
+  // False between checks, so an updater error outside a check stays silent too.
+  let runningIsManual = false;
 
   function setStatus(next: UpdateStatus): void {
     if (JSON.stringify(next) === JSON.stringify(status)) {
@@ -38,7 +42,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     }
     lastReported = error;
     logError('BingWall: update check failed', error);
-    setStatus({ state: 'check-failed', reason: describeError(error) });
+    setStatus({ state: 'check-failed', reason: describeError(error), manual: runningIsManual });
   }
 
   if (!isMac && isAvailable) {
@@ -58,25 +62,27 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     updater.on('error', reportFailure);
   }
 
-  function check(_options: CheckOptions): Promise<UpdateStatus> {
+  function check({ manual }: CheckOptions): Promise<UpdateStatus> {
     if (!isAvailable) {
       return Promise.resolve(status);
     }
+    runningIsManual ||= manual;
     running ??= runCheck().finally(() => {
       running = null;
+      runningIsManual = false;
     });
     return running;
   }
 
   async function runCheck(): Promise<UpdateStatus> {
     setStatus({ state: 'checking' });
-    if (isMac) {
-      setStatus(await checkLatestRelease(deps));
-      return status;
-    }
     try {
-      // Resolves once the check is done; a newer version then downloads in the background.
-      await updater.checkForUpdates();
+      if (isMac) {
+        setStatus(await checkLatestRelease(deps));
+      } else {
+        // Resolves once the check is done; a newer version then downloads in the background.
+        await updater.checkForUpdates();
+      }
     } catch (error) {
       reportFailure(error);
     }
@@ -110,27 +116,22 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   };
 }
 
-// macOS: is the latest GitHub release newer than the running app? Any failure is logged and reported;
-// the next hourly check tries again.
-async function checkLatestRelease({ currentVersion, fetchImpl, logError }: UpdatesDeps): Promise<UpdateStatus> {
-  try {
-    const response = await fetchImpl(LATEST_RELEASE_URL);
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const release = (await response.json()) as Record<string, unknown>;
-    const latest = typeof release.tag_name === 'string' ? parseVersion(release.tag_name) : null;
-    const current = parseVersion(currentVersion);
-    if (!latest || !current || typeof release.html_url !== 'string') {
-      throw new Error(`unexpected release ${JSON.stringify(release.tag_name)} for app version ${currentVersion}`);
-    }
-    return isNewer(latest, current)
-      ? { state: 'download-available', version: latest.join('.'), url: release.html_url }
-      : { state: 'up-to-date' };
-  } catch (error) {
-    logError('BingWall: release check failed', error);
-    return { state: 'check-failed', reason: describeError(error) };
+// macOS: is the latest GitHub release newer than the running app? Throws when GitHub can't be reached
+// or answers with something unexpected.
+async function checkLatestRelease({ currentVersion, fetchImpl }: UpdatesDeps): Promise<UpdateStatus> {
+  const response = await fetchImpl(LATEST_RELEASE_URL);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
   }
+  const release = (await response.json()) as Record<string, unknown>;
+  const latest = typeof release.tag_name === 'string' ? parseVersion(release.tag_name) : null;
+  const current = parseVersion(currentVersion);
+  if (!latest || !current || typeof release.html_url !== 'string') {
+    throw new Error(`unexpected release ${JSON.stringify(release.tag_name)} for app version ${currentVersion}`);
+  }
+  return isNewer(latest, current)
+    ? { state: 'download-available', version: latest.join('.'), url: release.html_url }
+    : { state: 'up-to-date' };
 }
 
 function describeError(error: unknown): string {
