@@ -29,6 +29,8 @@ export type Settings = {
   startMinimized: boolean;
   // What the location and credit links search with.
   searchEngine: SearchEngine;
+  // Refreshes keep every stored image instead of trimming history to the newest 8.
+  keepAllWallpapers: boolean;
 };
 
 export type RefreshResultPayload =

@@ -12,6 +12,8 @@ export type RunDailyUpdateDeps = {
   resolutionOverride: ImageResolution | null;
   dataFolder: string;
   dailyAutoRefresh: boolean;
+  // Keep every stored entry and image instead of trimming history to the newest MAX_RETAINED_ENTRIES.
+  keepAllWallpapers: boolean;
   readMetadata: (folder: string) => Promise<StoredImageMetadata[]>;
   writeMetadata: (folder: string, entries: StoredImageMetadata[]) => Promise<void>;
   // Resolves with the saved image's path.

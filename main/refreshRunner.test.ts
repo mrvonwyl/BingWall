@@ -154,6 +154,7 @@ describe('createRefreshRunner', () => {
           resolutionOverride: null,
           dataFolder: 'data',
           dailyAutoRefresh: true,
+          keepAllWallpapers: false,
           signal,
           readMetadata: async () => metadata,
           writeMetadata: async (_folder, entries) => {
@@ -228,6 +229,7 @@ describe('createRefreshRunner', () => {
           resolutionOverride: null,
           dataFolder: 'data',
           dailyAutoRefresh: true,
+          keepAllWallpapers: false,
           signal,
           readMetadata: async () => [],
           writeMetadata: async () => undefined,
