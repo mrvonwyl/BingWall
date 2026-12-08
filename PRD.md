@@ -83,7 +83,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Built with Electron, packaged via `electron-builder` into a Windows NSIS installer and an ad-hoc-signed arm64 macOS DMG
 - No code signing for v1 (SmartScreen click-through accepted)
 - Published to a public GitHub repository named `BingWall`
-- Auto-update via `electron-updater`, polling the public GitHub Releases feed hourly (Windows). A newer version downloads in the background with no OS notification; the tray menu then offers Restart to update, which installs it silently (keeping the install folder) and relaunches BingWall. An update the user ignores installs when BingWall next quits. macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu
+- Auto-update via `electron-updater`, polling the public GitHub Releases feed hourly (Windows). A newer version downloads in the background with no OS notification; the tray menu and a main-window notice then offer Restart to update, which installs it silently (keeping the install folder) and relaunches BingWall. An update the user ignores installs when BingWall next quits. macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu and a main-window notice
 - Releases are cut via a manually-triggered GitHub Actions `workflow_dispatch` workflow with a major/minor/patch dropdown input, which builds the Windows installer and the macOS DMG in parallel and, only if both succeed, bumps the version, tags, and publishes the release with both attached
 
 ## Open questions / risks
