@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { MAX_RETAINED_ENTRIES, type StoredImageMetadata } from './storage.models.js';
+import type { StoredImageMetadata } from './storage.models.js';
 
 export function getDefaultDataFolder(): string {
   return path.join(os.homedir(), 'Pictures', 'BingWallpapers');
@@ -36,17 +36,6 @@ export async function relocateDataFolder(oldFolder: string, newFolder: string): 
   }
 
   await fs.rmdir(oldFolder);
-}
-
-// Caps the list at the newest MAX_RETAINED_ENTRIES. `keepDate`'s entry (the selected wallpaper) is exempt
-// from the cap and keeps its date-ordered place.
-export function upsertMetadata(
-  existing: StoredImageMetadata[],
-  entry: StoredImageMetadata,
-  keepDate?: string,
-): StoredImageMetadata[] {
-  const withoutDuplicate = existing.filter((e) => e.date !== entry.date);
-  return [entry, ...withoutDuplicate].filter((e, index) => index < MAX_RETAINED_ENTRIES || e.date === keepDate);
 }
 
 export async function readMetadata(folder: string): Promise<StoredImageMetadata[]> {

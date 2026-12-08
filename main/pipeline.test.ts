@@ -1076,9 +1076,10 @@ describe('runDailyUpdate', () => {
       }));
 
     // An in-memory data folder whose image files are keyed by file name. A file in `locked` can't be renamed,
-    // the way Explorer or antivirus can hold one on Windows.
+    // the way Explorer or antivirus can hold one on Windows. A file in `vanishing` is listed but deleted by
+    // someone else before it can be renamed.
     function folder(metadata: StoredImageMetadata[] = [], files: string[] = []) {
-      const store = { metadata, files: new Set(files), locked: new Set<string>() };
+      const store = { metadata, files: new Set(files), locked: new Set<string>(), vanishing: new Set<string>() };
       const deps: Partial<RunDailyUpdateDeps> = {
         readMetadata: vi.fn(async () => store.metadata),
         writeMetadata: vi.fn(async (_folder: string, written: StoredImageMetadata[]) => {
@@ -1093,6 +1094,9 @@ describe('runDailyUpdate', () => {
           store.files.delete(fileName);
         }),
         renameImage: vi.fn(async (_folder: string, from: string, to: string) => {
+          if (store.vanishing.has(from)) {
+            store.files.delete(from);
+          }
           if (!store.files.has(from)) {
             throw Object.assign(new Error(`ENOENT: no such file, rename '${from}'`), { code: 'ENOENT' });
           }
@@ -1182,6 +1186,21 @@ describe('runDailyUpdate', () => {
 
       expect([...data.store.files].sort()).toEqual(DATES.map((date) => `${date}_Place ${date}.jpg`).reverse());
       expect(data.store.metadata.find((entry) => entry.date === '2026-12-05')?.fileName).toBe('2026-12-05_Place 2026-12-05.jpg');
+    });
+
+    it('skips a legacy image deleted between listing and renaming, and renames the rest', async () => {
+      const data = folder(DATES.map(legacy), DATES.map((date) => `${date}.jpg`));
+      data.store.vanishing.add('2026-12-03.jpg');
+      const locations = Object.fromEntries(DATES.map((date) => [date, `Place ${date}`]));
+      const deps = buildDeps({ ...data.deps, fetchImpl: fetchFor(responseFor(locations)) });
+
+      const result = await runDailyUpdate(deps);
+
+      expect(result.failedDates).toEqual([]);
+      expect(data.store.metadata.find((entry) => entry.date === '2026-12-03')).toEqual(legacy('2026-12-03'));
+      expect([...data.store.files].sort()).toEqual(
+        DATES.filter((date) => date !== '2026-12-03').map((date) => `${date}_Place ${date}.jpg`).reverse(),
+      );
     });
 
     it('skips a legacy entry whose image file is missing and renames the rest', async () => {

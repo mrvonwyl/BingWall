@@ -194,7 +194,8 @@ async function renameToCurrentFileNames(
     try {
       await deps.renameImage(deps.dataFolder, from, to);
     } catch (error) {
-      if (isLockedError(error)) {
+      // Locked: a later refresh tries again. Gone: deleted since it was listed, so there's nothing to rename.
+      if (isLockedError(error) || (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
         continue;
       }
       throw error;
