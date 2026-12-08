@@ -220,6 +220,7 @@ async function refreshWallpaper({ replaceExisting, signal }: RefreshRun): Promis
     resolutionOverride: settings.resolutionOverride,
     dataFolder: getDataFolder(),
     dailyAutoRefresh: settings.dailyAutoRefresh,
+    keepAllWallpapers: settings.keepAllWallpapers,
     readMetadata,
     writeMetadata,
     saveImage,

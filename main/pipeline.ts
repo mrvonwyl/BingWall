@@ -70,7 +70,8 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   });
   // Every download has landed, so this listing holds for the rest of the run.
   const imageFiles = await deps.listImageFiles(deps.dataFolder);
-  const retain = (selectedDate: string | undefined) => retainedMetadata(stored, jobs, failedDates, imageFiles, selectedDate);
+  const retain = (selectedDate: string | undefined) =>
+    retainedMetadata(stored, jobs, failedDates, imageFiles, selectedDate, deps.keepAllWallpapers);
 
   // Read once this run's apply has settled, so a wallpaper it just applied counts as the selected one.
   let selectedDate = (await deps.readState(deps.dataFolder))?.selectedDate;
@@ -127,25 +128,30 @@ async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<I
   return selected ?? jobs[0];
 }
 
-// The stored history with this run's downloads upserted, capped at the retention limit. A failed date drops
-// out of history. The selected wallpaper is the exception to both: it stays beyond the cap, in its date-ordered
-// place, so history and the current-wallpaper lookup keep showing what is on the desktop, and it survives its
-// own failed download while its image is still on disk.
+// The stored history with this run's downloads upserted, capped at the retention limit unless every wallpaper
+// is kept. A failed date drops out of history. The selected wallpaper is the exception to both: it stays beyond
+// the cap, in its date-ordered place, so history and the current-wallpaper lookup keep showing what is on the
+// desktop, and it survives its own failed download while its image is still on disk. With every wallpaper kept,
+// any stored date survives its failed download that way, so a flaky network never costs an archived image.
 function retainedMetadata(
   stored: StoredImageMetadata[],
   jobs: ImageJob[],
   failedDates: Set<string>,
   imageFiles: string[],
   selectedDate: string | undefined,
+  keepAll: boolean,
 ): StoredImageMetadata[] {
   let retained = stored.filter(
     (entry) =>
-      !failedDates.has(entry.date) || (entry.date === selectedDate && imageFiles.includes(storedImageFileName(entry))),
+      !failedDates.has(entry.date) ||
+      ((keepAll || entry.date === selectedDate) && imageFiles.includes(storedImageFileName(entry))),
   );
   // Oldest first, so the newest ends up at the front of the history.
   for (const job of [...jobs].reverse()) {
     if (job.downloaded && !failedDates.has(job.metadata.date)) {
-      retained = upsertMetadata(retained, job.metadata, selectedDate);
+      retained = keepAll
+        ? [job.metadata, ...retained.filter((entry) => entry.date !== job.metadata.date)]
+        : upsertMetadata(retained, job.metadata, selectedDate);
     }
   }
   // A kept entry whose re-download failed was passed by the upserts of newer and older dates alike.

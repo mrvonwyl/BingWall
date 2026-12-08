@@ -95,6 +95,7 @@ function buildDeps(overrides: Partial<RunDailyUpdateDeps> = {}): RunDailyUpdateD
     resolutionOverride: null,
     dataFolder: 'C:\\fake\\Pictures\\BingWallpapers',
     dailyAutoRefresh: true,
+    keepAllWallpapers: false,
     readMetadata: vi.fn(async () => []),
     writeMetadata: vi.fn(async () => undefined),
     saveImage: vi.fn(async (folder: string, date: string) => `${folder}\\${date}.jpg`),
@@ -845,6 +846,93 @@ describe('runDailyUpdate', () => {
       expect(writtenDates(deps)).toContain('2026-08-15');
       expect(memory.store.metadata.find((entry) => entry.date === '2026-08-15')).toEqual(storedEntry('2026-08-15'));
       expect(deps.deleteImage).not.toHaveBeenCalledWith(deps.dataFolder, '2026-08-15.jpg');
+    });
+
+    describe('with keep all wallpapers on', () => {
+      // The `count` dates up to and including `newest`, newest first.
+      const datesUpTo = (newest: string, count: number) =>
+        Array.from({ length: count }, (_, back) => {
+          const day = new Date(`${newest}T00:00:00Z`);
+          day.setUTCDate(day.getUTCDate() - back);
+          return day.toISOString().slice(0, 10);
+        });
+
+      // Bing's 8-day window ending at `newest`, as an `HPImageArchive` response.
+      const windowResponse = (newest: string): HPImageArchiveResponse => ({
+        images: datesUpTo(newest, 8).flatMap((date) => dayResponse(date).images),
+      });
+
+      it('stores all 8 images Bing returns into an empty folder', async () => {
+        const memory = memoryStore([], null);
+        const deps = buildDeps({ ...memory.deps, keepAllWallpapers: true, fetchImpl: fetchFor(windowResponse('2026-08-18')) });
+
+        await runDailyUpdate(deps);
+
+        expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-18', 8));
+        expect([...memory.store.files].sort()).toEqual(datesUpTo('2026-08-18', 8).map((date) => `${date}.jpg`).sort());
+      });
+
+      it('adds only the dates Bing moved on by and keeps every stored entry and image', async () => {
+        const memory = memoryStore(eightStored(), '2026-08-15');
+        const deps = buildDeps({ ...memory.deps, keepAllWallpapers: true, fetchImpl: fetchFor(windowResponse('2026-08-18')) });
+
+        await runDailyUpdate(deps);
+
+        expect(deps.saveImage).toHaveBeenCalledTimes(3);
+        expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-18', 11));
+        expect(deps.deleteImage).not.toHaveBeenCalled();
+        expect([...memory.store.files].sort()).toEqual(datesUpTo('2026-08-18', 11).map((date) => `${date}.jpg`).sort());
+      });
+
+      it('removes no stored entry or image when a download fails, and reports the failed date', async () => {
+        const memory = memoryStore(eightStored(), '2026-08-15');
+        const succeed = fetchFor(windowResponse('2026-08-18'));
+        // Every image downloads except 2026-08-12's, which is already stored, and the new 2026-08-17.
+        const fetchImpl = vi.fn(async (url: string) =>
+          /OHR\.Day2026081[27]_/.test(url) ? Promise.reject(new Error('connection reset')) : succeed(),
+        );
+        const deps = buildDeps({ ...memory.deps, keepAllWallpapers: true, replaceExisting: true, fetchImpl });
+
+        const result = await runDailyUpdate(deps);
+
+        expect(result.failedDates.sort()).toEqual(['2026-08-12', '2026-08-17']);
+        expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-18', 11).filter((date) => date !== '2026-08-17'));
+        expect(memory.store.metadata.find((entry) => entry.date === '2026-08-12')).toEqual(storedEntry('2026-08-12'));
+        expect(deps.deleteImage).not.toHaveBeenCalled();
+      });
+
+      it('only grows history over back-to-back refreshes as the window slides, never re-downloading a stored date', async () => {
+        const memory = memoryStore(eightStored(), '2026-08-15');
+        const sizes: number[] = [];
+
+        for (const newest of ['2026-08-16', '2026-08-17', '2026-08-19']) {
+          await runDailyUpdate(buildDeps({ ...memory.deps, keepAllWallpapers: true, fetchImpl: fetchFor(windowResponse(newest)) }));
+          sizes.push(memory.store.metadata.length);
+        }
+
+        expect(sizes).toEqual([9, 10, 12]);
+        expect(memory.store.metadata.map((entry) => entry.date)).toEqual(datesUpTo('2026-08-19', 12));
+        const savedDates = (memory.deps.saveImage as ReturnType<typeof vi.fn>).mock.calls.map(([, date]) => date as string);
+        expect(savedDates.sort()).toEqual(['2026-08-16', '2026-08-17', '2026-08-18', '2026-08-19']);
+        expect(memory.deps.deleteImage).not.toHaveBeenCalled();
+      });
+
+      it('re-downloads only Bing\'s dates on a market switch and leaves older archived entries untouched', async () => {
+        const archive = datesUpTo('2026-08-15', 11).map(storedEntry);
+        const memory = memoryStore(archive, '2026-08-15');
+        const newMarket = windowResponse('2026-08-15');
+        newMarket.images = newMarket.images.map((image) => ({ ...image, title: `New market ${image.startdate}` }));
+        const deps = buildDeps({ ...memory.deps, keepAllWallpapers: true, replaceExisting: true, fetchImpl: fetchFor(newMarket) });
+
+        await runDailyUpdate(deps);
+
+        const savedDates = (deps.saveImage as ReturnType<typeof vi.fn>).mock.calls.map(([, date]) => date as string);
+        expect(savedDates.sort()).toEqual(datesUpTo('2026-08-15', 8).sort());
+        expect(writtenDates(deps)).toEqual(datesUpTo('2026-08-15', 11));
+        expect(memory.store.metadata.find((entry) => entry.date === '2026-08-08')?.title).toBe('New market 20260808');
+        expect(memory.store.metadata.slice(8)).toEqual(archive.slice(8));
+        expect(deps.deleteImage).not.toHaveBeenCalled();
+      });
     });
   });
 

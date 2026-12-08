@@ -435,6 +435,8 @@ function showSettings(next: Settings): void {
     next.dailyAutoRefresh;
   byId<HTMLInputElement>("start-minimized-checkbox").checked =
     next.startMinimized;
+  byId<HTMLInputElement>("keep-all-wallpapers-checkbox").checked =
+    next.keepAllWallpapers;
   byId<HTMLSelectElement>("resolution-select").value =
     next.resolutionOverride ?? "";
   byId<HTMLSelectElement>("market-select").value = next.market;
@@ -464,6 +466,9 @@ async function renderSettings(): Promise<void> {
   const checkbox = byId<HTMLInputElement>("auto-refresh-checkbox");
   const startMinimizedCheckbox = byId<HTMLInputElement>(
     "start-minimized-checkbox",
+  );
+  const keepAllWallpapersCheckbox = byId<HTMLInputElement>(
+    "keep-all-wallpapers-checkbox",
   );
   const resolutionSelect = byId<HTMLSelectElement>("resolution-select");
   const marketSelect = byId<HTMLSelectElement>("market-select");
@@ -499,6 +504,11 @@ async function renderSettings(): Promise<void> {
   // Read only at startup, so a change takes effect on the next start.
   startMinimizedCheckbox.addEventListener("change", () => {
     void update({ startMinimized: startMinimizedCheckbox.checked });
+  });
+
+  // Takes effect at the next refresh.
+  keepAllWallpapersCheckbox.addEventListener("change", () => {
+    void update({ keepAllWallpapers: keepAllWallpapersCheckbox.checked });
   });
 
   resolutionSelect.addEventListener("change", () => {

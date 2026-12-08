@@ -11,6 +11,8 @@ export type Settings = {
   market: Market;
   startMinimized: boolean;
   searchEngine: SearchEngine;
+  // Refreshes keep every stored image instead of trimming history to the newest 8.
+  keepAllWallpapers: boolean;
 };
 
 // The settings as they were before an update and as it wrote them.
@@ -28,4 +30,5 @@ export const DEFAULT_SETTINGS: Settings = {
   market: 'de-DE',
   startMinimized: true,
   searchEngine: 'google',
+  keepAllWallpapers: false,
 };
