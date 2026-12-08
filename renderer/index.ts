@@ -2,12 +2,14 @@ import "./index.models.js";
 import { stripOffset, thumbnailsToLoad } from "./gallery.js";
 import { needsTrimConfirmation } from "./keepAllWallpapers.js";
 import { creditQuery, searchUrl } from "./search.js";
+import { updateNotice } from "./updateNotice.js";
 import type {
   HistoryItemPayload,
   RefreshResultPayload,
   SearchEngine,
   Settings,
   StoredImageMetadata,
+  UpdateStatus,
 } from "./index.models.js";
 
 // Seven thumbnails fill the viewport (see .history-thumbnail in index.css). The selection
@@ -25,6 +27,10 @@ let settingsRequestId = 0;
 let searchEngine: SearchEngine = "google";
 // The OS regional format locale, loaded before anything is rendered.
 let systemLocale: string;
+// The update status as main last reported it, and the version whose notice was dismissed. The
+// dismissal is kept in memory only, so the notice comes back when BingWall restarts.
+let updateStatus: UpdateStatus = { state: "idle" };
+let dismissedUpdateVersion: string | null = null;
 
 function byId<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -573,6 +579,47 @@ async function renderDataFolder(): Promise<void> {
   });
 }
 
+function renderUpdateNotice(): void {
+  const notice = updateNotice({ status: updateStatus, dismissedVersion: dismissedUpdateVersion });
+  byId("update-notice").hidden = !notice;
+  if (!notice) {
+    return;
+  }
+  byId("update-notice-message").textContent = notice.message;
+  const hint = byId("update-notice-hint");
+  hint.textContent = notice.hint ?? "";
+  hint.hidden = notice.hint === null;
+  byId("update-notice-action").textContent = notice.actionLabel;
+}
+
+async function renderUpdates(): Promise<void> {
+  // Subscribed before the first read, so no change is missed. A change pushed while that read is
+  // under way is newer than its reply, which is then ignored.
+  let pushed = false;
+  window.bingwall.onUpdateStatus((status) => {
+    pushed = true;
+    updateStatus = status;
+    renderUpdateNotice();
+  });
+
+  byId("update-notice-action").addEventListener("click", () => {
+    void window.bingwall.installUpdate();
+  });
+  byId("update-notice-dismiss").addEventListener("click", () => {
+    const notice = updateNotice({ status: updateStatus, dismissedVersion: dismissedUpdateVersion });
+    if (notice) {
+      dismissedUpdateVersion = notice.version;
+    }
+    renderUpdateNotice();
+  });
+
+  const { status } = await window.bingwall.getUpdateInfo();
+  if (!pushed) {
+    updateStatus = status;
+    renderUpdateNotice();
+  }
+}
+
 async function render(): Promise<void> {
   const [current, locale] = await Promise.all([
     window.bingwall.getCurrentWallpaper(),
@@ -587,6 +634,7 @@ async function render(): Promise<void> {
 
   renderGalleryControls();
   renderSettingsPane();
+  await renderUpdates();
   // The only known limitation is Windows' accent colour, so the section is Windows-only.
   document.getElementById("known-limitations")!.hidden = window.bingwall.platform !== "win32";
   await loadHistory(current?.metadata.date);

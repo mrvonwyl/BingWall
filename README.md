@@ -33,7 +33,7 @@ If macOS says **"BingWall" Not Opened** ("Apple could not verify “BingWall” 
 
 Why: the Mac build has no Apple Developer ID signature and isn't notarized; it's only ad-hoc signed. macOS blocks apps like that when they're downloaded from the internet.
 
-You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall offers it in its menu bar menu, and you download and install the new `.dmg` yourself.
+You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall says so in a notice at the top of its main window and offers it in its menu bar menu. Both open the release page, where you download and install the new `.dmg` yourself.
 
 ### Windows
 

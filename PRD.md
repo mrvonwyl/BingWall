@@ -70,6 +70,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - On auto-launch (login), the main window starts hidden; on manual launch (double-click), it opens visibly
 - Background check runs every 60 minutes and on wake/unlock; failures are retried silently on the next interval with no notifications
 - A manual "Refresh" action in the main window triggers an immediate check and displays an error banner (with reason) if it fails
+- An update that can be acted on shows as a dismissible notice at the top of the main window, alongside the tray / menu-bar item: "BingWall x.y.z is ready. Restart to update" on Windows, "BingWall x.y.z is available. Download" on macOS, which opens the release page and adds that the new `.dmg` is installed by hand. Dismissing hides it for that version until BingWall restarts; a newer version brings it back
 
 ### Export
 - A "Download" action in the main window copies the currently displayed image into the user's Downloads folder, named `YYYY-MM-DD_Location.jpg` (e.g. `2026-12-02_Die Altstadt von Valletta, Malta.jpg`)
