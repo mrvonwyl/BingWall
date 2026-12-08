@@ -1,8 +1,7 @@
-import path from 'node:path';
 import { ApplyFailedError } from './applier/applierHost.js';
 import { buildImageUrl, downloadImage, fetchBingImages, toStoredMetadata } from './bing.js';
 import { pruneOrphanedImages } from './history.js';
-import { upsertMetadata } from './storage.js';
+import { resolveImagePath, storedImageFileName, upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipeline.models.js';
@@ -21,13 +20,14 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   signal?.throwIfAborted();
   // A stored date whose title differs from Bing's holds another image, e.g. one stored under Bing's UTC date
   // before images were dated by their market's day, so it is downloaded again.
-  const storedTitles = new Map(stored.map((entry) => [entry.date, entry.title]));
+  const storedByDate = new Map(stored.map((entry) => [entry.date, entry]));
 
   // Every download starts at once; each image lands on disk independently.
   const jobs: ImageJob[] = images.map((entry) => {
     const metadata = toStoredMetadata(entry, deps.market);
-    if (storedTitles.get(metadata.date) === metadata.title && !deps.replaceExisting) {
-      return { metadata, downloaded: false, replacedStored: false, landed: Promise.resolve(path.join(deps.dataFolder, `${metadata.date}.jpg`)) };
+    const storedEntry = storedByDate.get(metadata.date);
+    if (storedEntry?.title === metadata.title && !deps.replaceExisting) {
+      return { metadata, downloaded: false, replacedStored: false, landed: Promise.resolve(resolveImagePath(deps.dataFolder, storedEntry)) };
     }
     const landed = untilAborted(downloadImage(deps.fetchImpl, buildImageUrl(entry, resolution), signal), signal).then(
       (data) => {
@@ -35,7 +35,7 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
         return deps.saveImage(deps.dataFolder, metadata.date, data);
       },
     );
-    const replacedStored = storedTitles.has(metadata.date) && storedTitles.get(metadata.date) !== metadata.title;
+    const replacedStored = storedEntry !== undefined && storedEntry.title !== metadata.title;
     return { metadata, downloaded: true, replacedStored, landed };
   });
 
@@ -69,8 +69,8 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
     }
   });
   // Every download has landed, so this listing holds for the rest of the run.
-  const imageDates = await deps.listImageDates(deps.dataFolder);
-  const retain = (selectedDate: string | undefined) => retainedMetadata(stored, jobs, failedDates, imageDates, selectedDate);
+  const imageFiles = await deps.listImageFiles(deps.dataFolder);
+  const retain = (selectedDate: string | undefined) => retainedMetadata(stored, jobs, failedDates, imageFiles, selectedDate);
 
   // Read once this run's apply has settled, so a wallpaper it just applied counts as the selected one.
   let selectedDate = (await deps.readState(deps.dataFolder))?.selectedDate;
@@ -87,8 +87,8 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   await pruneOrphanedImages({
     dataFolder: deps.dataFolder,
     entries: retained,
-    keepDates: selectedDate ? [selectedDate] : [],
-    listImageDates: async () => imageDates,
+    keepFileNames: selectedDate ? [appliedFileName(retained, selectedDate)] : [],
+    listImageFiles: async () => imageFiles,
     deleteImage: deps.deleteImage,
   });
 
@@ -104,7 +104,7 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
 
   const newest = settled[0];
   return {
-    imagePath: newest.status === 'fulfilled' ? newest.value : path.join(deps.dataFolder, `${newestMetadata.date}.jpg`),
+    imagePath: newest.status === 'fulfilled' ? newest.value : resolveImagePath(deps.dataFolder, newestMetadata),
     metadata: newestMetadata,
     wallpaperChanged: applied?.outcome.kind === 'applied',
     failedDates: [...failedDates],
@@ -135,11 +135,12 @@ function retainedMetadata(
   stored: StoredImageMetadata[],
   jobs: ImageJob[],
   failedDates: Set<string>,
-  imageDates: string[],
+  imageFiles: string[],
   selectedDate: string | undefined,
 ): StoredImageMetadata[] {
   let retained = stored.filter(
-    (entry) => !failedDates.has(entry.date) || (entry.date === selectedDate && imageDates.includes(entry.date)),
+    (entry) =>
+      !failedDates.has(entry.date) || (entry.date === selectedDate && imageFiles.includes(storedImageFileName(entry))),
   );
   // Oldest first, so the newest ends up at the front of the history.
   for (const job of [...jobs].reverse()) {
@@ -149,6 +150,11 @@ function retainedMetadata(
   }
   // A kept entry whose re-download failed was passed by the upserts of newer and older dates alike.
   return retained.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// The selected wallpaper's file, which the desktop may still show even when its entry has left history.
+function appliedFileName(retained: StoredImageMetadata[], selectedDate: string): string {
+  return storedImageFileName(retained.find((entry) => entry.date === selectedDate) ?? { date: selectedDate });
 }
 
 // Settles like `promise`, or rejects with the signal's reason as soon as it aborts, whichever comes first.

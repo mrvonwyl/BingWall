@@ -23,7 +23,7 @@ import type { Settings } from './settings.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
 import { readState, writeState } from './state.js';
-import { deleteImage, getDefaultDataFolder, listImageDates, readMetadata, relocateDataFolder, saveImage, writeMetadata } from './storage.js';
+import { deleteImage, getDefaultDataFolder, listImageFiles, readMetadata, relocateDataFolder, saveImage, writeMetadata } from './storage.js';
 import { buildTrayMenuTemplate } from './trayMenu.js';
 import type { AvailableUpdate } from './releaseCheck.models.js';
 
@@ -224,7 +224,7 @@ async function refreshWallpaper({ replaceExisting, signal }: RefreshRun): Promis
     writeMetadata,
     saveImage,
     setWallpaper,
-    listImageDates,
+    listImageFiles,
     deleteImage,
     readState,
     writeState,
@@ -304,8 +304,8 @@ ipcMain.handle('download-wallpaper', async (_event, date: string) => {
     return null;
   }
 
-  const imagePath = path.join(getDataFolder(), `${date}.jpg`);
-  const result = await downloadWallpaper(metadata, imagePath, {
+  const result = await downloadWallpaper(metadata, {
+    dataFolder: getDataFolder(),
     downloadsFolder: app.getPath('downloads'),
     copyFile: (source, destination) => fs.copyFile(source, destination),
   });

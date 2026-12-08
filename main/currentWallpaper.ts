@@ -1,4 +1,4 @@
-import path from 'node:path';
+import { resolveImagePath } from './storage.js';
 import type { CurrentWallpaperResult, GetCurrentWallpaperDeps } from './currentWallpaper.models.js';
 
 export async function getCurrentWallpaper(deps: GetCurrentWallpaperDeps): Promise<CurrentWallpaperResult> {
@@ -14,6 +14,6 @@ export async function getCurrentWallpaper(deps: GetCurrentWallpaperDeps): Promis
 
   return {
     metadata,
-    imagePath: path.join(deps.dataFolder, `${metadata.date}.jpg`),
+    imagePath: resolveImagePath(deps.dataFolder, metadata),
   };
 }

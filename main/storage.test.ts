@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteImage, listImageDates, relocateDataFolder, saveImage, upsertMetadata } from './storage.js';
+import { deleteImage, listImageFiles, relocateDataFolder, saveImage, upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './storage.models.js';
 
 function entry(date: string): StoredImageMetadata {
@@ -56,7 +56,7 @@ describe('upsertMetadata', () => {
   });
 });
 
-describe('listImageDates + deleteImage', () => {
+describe('listImageFiles + deleteImage', () => {
   let tempFolder: string;
 
   afterEach(async () => {
@@ -65,22 +65,22 @@ describe('listImageDates + deleteImage', () => {
     }
   });
 
-  it('lists dates for .jpg files and ignores everything else, then can delete one', async () => {
+  it('lists the .jpg file names and ignores everything else, then can delete one by its file name', async () => {
     tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-storage-'));
     await fs.writeFile(path.join(tempFolder, '2026-08-16.jpg'), 'a');
-    await fs.writeFile(path.join(tempFolder, '2026-08-15.jpg'), 'b');
+    await fs.writeFile(path.join(tempFolder, '2026-08-15_Matterhorn, Switzerland.jpg'), 'b');
     await fs.writeFile(path.join(tempFolder, 'metadata.json'), '[]');
 
-    const dates = await listImageDates(tempFolder);
-    expect(dates.sort()).toEqual(['2026-08-15', '2026-08-16']);
+    const files = await listImageFiles(tempFolder);
+    expect(files.sort()).toEqual(['2026-08-15_Matterhorn, Switzerland.jpg', '2026-08-16.jpg']);
 
-    await deleteImage(tempFolder, '2026-08-15');
-    expect(await listImageDates(tempFolder)).toEqual(['2026-08-16']);
+    await deleteImage(tempFolder, '2026-08-15_Matterhorn, Switzerland.jpg');
+    expect(await listImageFiles(tempFolder)).toEqual(['2026-08-16.jpg']);
   });
 
   it('returns an empty list when the folder does not exist yet', async () => {
-    const dates = await listImageDates('C:\\fake\\Pictures\\BingWallpapers');
-    expect(dates).toEqual([]);
+    const files = await listImageFiles('C:\\fake\\Pictures\\BingWallpapers');
+    expect(files).toEqual([]);
   });
 });
 
