@@ -18,12 +18,12 @@ import type { RunDailyUpdateResult } from './pipeline.models.js';
 import { describePartialDownloadFailure, describeRefreshError } from './refreshError.js';
 import { createRefreshRunner } from './refreshRunner.js';
 import type { RefreshRun } from './refreshRunner.models.js';
-import { readSettings, readSettingsInOrder, updateSettings } from './settings.js';
+import { readSettings, readSettingsInOrder, refreshAfterSettingsChange, updateSettings } from './settings.js';
 import type { Settings } from './settings.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
 import { readState, writeState } from './state.js';
-import { deleteImage, getDefaultDataFolder, listImageDates, readMetadata, relocateDataFolder, saveImage, writeMetadata } from './storage.js';
+import { deleteImage, getDefaultDataFolder, listImageFiles, readMetadata, relocateDataFolder, renameImage, saveImage, writeMetadata } from './storage.js';
 import { buildTrayMenuTemplate } from './trayMenu.js';
 import type { AvailableUpdate } from './releaseCheck.models.js';
 
@@ -220,12 +220,14 @@ async function refreshWallpaper({ replaceExisting, signal }: RefreshRun): Promis
     resolutionOverride: settings.resolutionOverride,
     dataFolder: getDataFolder(),
     dailyAutoRefresh: settings.dailyAutoRefresh,
+    keepAllWallpapers: settings.keepAllWallpapers,
     readMetadata,
     writeMetadata,
     saveImage,
     setWallpaper,
-    listImageDates,
+    listImageFiles,
     deleteImage,
+    renameImage,
     readState,
     writeState,
   });
@@ -254,9 +256,28 @@ async function performRefresh(replaceExisting = false): Promise<RefreshResult> {
     console.error('BingWall: refresh failed', error);
     result = { ok: false, error: describeRefreshError(error) };
   }
+  await forgetRenamedWallpaperPath();
 
   mainWindow?.webContents.send('refresh-result', result);
   return result;
+}
+
+// A refresh may rename the selected wallpaper's file without applying it again. Once the recorded path's file
+// is gone, a Space switch re-applies the selected entry from its new name instead. A path whose file exists
+// is kept: it may belong to a selection whose apply is under way and whose state isn't saved yet.
+async function forgetRenamedWallpaperPath(): Promise<void> {
+  const recorded = lastWallpaperPath;
+  if (recorded === null) {
+    return;
+  }
+  try {
+    await fs.access(recorded);
+  } catch {
+    // A newer apply may have recorded its own path meanwhile.
+    if (lastWallpaperPath === recorded) {
+      lastWallpaperPath = null;
+    }
+  }
 }
 
 async function safeRefreshWallpaper(): Promise<void> {
@@ -304,8 +325,8 @@ ipcMain.handle('download-wallpaper', async (_event, date: string) => {
     return null;
   }
 
-  const imagePath = path.join(getDataFolder(), `${date}.jpg`);
-  const result = await downloadWallpaper(metadata, imagePath, {
+  const result = await downloadWallpaper(metadata, {
+    dataFolder: getDataFolder(),
     downloadsFolder: app.getPath('downloads'),
     copyFile: (source, destination) => fs.copyFile(source, destination),
   });
@@ -322,8 +343,9 @@ ipcMain.handle('update-settings', async (_event, change: Partial<Settings>) => {
   const update = await updateSettings(getDataFolder(), (current) => ({ ...current, ...change }));
   const { previous, next } = update!;
 
-  if (next.market !== previous.market) {
-    void performRefresh(true);
+  const refresh = refreshAfterSettingsChange({ previous, next });
+  if (refresh) {
+    void performRefresh(refresh.replaceExisting);
   }
 
   return next;

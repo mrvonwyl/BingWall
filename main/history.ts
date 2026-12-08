@@ -1,4 +1,4 @@
-import path from 'node:path';
+import { resolveImagePath, storedImageFileName } from './storage.js';
 import type { GetHistoryDeps, HistoryItem, PruneOrphanedImagesDeps } from './history.models.js';
 
 export async function getHistory(deps: GetHistoryDeps): Promise<HistoryItem[]> {
@@ -7,17 +7,17 @@ export async function getHistory(deps: GetHistoryDeps): Promise<HistoryItem[]> {
 
   return sorted.map((metadata) => ({
     metadata,
-    imagePath: path.join(deps.dataFolder, `${metadata.date}.jpg`),
+    imagePath: resolveImagePath(deps.dataFolder, metadata),
   }));
 }
 
 export async function pruneOrphanedImages(deps: PruneOrphanedImagesDeps): Promise<string[]> {
-  const retainedDates = new Set([...deps.entries.map((entry) => entry.date), ...(deps.keepDates ?? [])]);
-  const dates = await deps.listImageDates(deps.dataFolder);
-  const orphaned = dates.filter((date) => !retainedDates.has(date));
+  const retained = new Set([...deps.entries.map(storedImageFileName), ...(deps.keepFileNames ?? [])]);
+  const files = await deps.listImageFiles(deps.dataFolder);
+  const orphaned = files.filter((file) => !retained.has(file));
 
-  for (const date of orphaned) {
-    await deps.deleteImage(deps.dataFolder, date);
+  for (const file of orphaned) {
+    await deps.deleteImage(deps.dataFolder, file);
   }
 
   return orphaned;

@@ -1,8 +1,8 @@
-import path from 'node:path';
 import { ApplyFailedError } from './applier/applierHost.js';
 import { buildImageUrl, downloadImage, fetchBingImages, toStoredMetadata } from './bing.js';
 import { pruneOrphanedImages } from './history.js';
-import { upsertMetadata } from './storage.js';
+import { buildImageFileName, isLockedError, resolveImagePath, storedImageFileName } from './storage.js';
+import { MAX_RETAINED_ENTRIES } from './storage.models.js';
 import type { StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
 import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipeline.models.js';
@@ -21,22 +21,24 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   signal?.throwIfAborted();
   // A stored date whose title differs from Bing's holds another image, e.g. one stored under Bing's UTC date
   // before images were dated by their market's day, so it is downloaded again.
-  const storedTitles = new Map(stored.map((entry) => [entry.date, entry.title]));
+  const storedByDate = new Map(stored.map((entry) => [entry.date, entry]));
 
   // Every download starts at once; each image lands on disk independently.
   const jobs: ImageJob[] = images.map((entry) => {
     const metadata = toStoredMetadata(entry, deps.market);
-    if (storedTitles.get(metadata.date) === metadata.title && !deps.replaceExisting) {
-      return { metadata, downloaded: false, replacedStored: false, landed: Promise.resolve(path.join(deps.dataFolder, `${metadata.date}.jpg`)) };
+    const storedEntry = storedByDate.get(metadata.date);
+    if (storedEntry?.title === metadata.title && !deps.replaceExisting) {
+      return { metadata, downloaded: false, replacedStored: false, landed: Promise.resolve(resolveImagePath(deps.dataFolder, storedEntry)) };
     }
+    const fileName = buildImageFileName(metadata);
     const landed = untilAborted(downloadImage(deps.fetchImpl, buildImageUrl(entry, resolution), signal), signal).then(
       (data) => {
         signal?.throwIfAborted();
-        return deps.saveImage(deps.dataFolder, metadata.date, data);
+        return deps.saveImage(deps.dataFolder, fileName, data);
       },
     );
-    const replacedStored = storedTitles.has(metadata.date) && storedTitles.get(metadata.date) !== metadata.title;
-    return { metadata, downloaded: true, replacedStored, landed };
+    const replacedStored = storedEntry !== undefined && storedEntry.title !== metadata.title;
+    return { metadata: { ...metadata, fileName }, downloaded: true, replacedStored, landed };
   });
 
   // Handles every download's outcome from the start, so none counts as unhandled while the target is chosen.
@@ -69,26 +71,29 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
     }
   });
   // Every download has landed, so this listing holds for the rest of the run.
-  const imageDates = await deps.listImageDates(deps.dataFolder);
-  const retain = (selectedDate: string | undefined) => retainedMetadata(stored, jobs, failedDates, imageDates, selectedDate);
+  const imageFiles = await deps.listImageFiles(deps.dataFolder);
+  const retain = (selectedDate: string | undefined) =>
+    retainedMetadata(stored, jobs, failedDates, imageFiles, selectedDate, deps.keepAllWallpapers);
 
   // Read once this run's apply has settled, so a wallpaper it just applied counts as the selected one.
   let selectedDate = (await deps.readState(deps.dataFolder))?.selectedDate;
-  let retained = retain(selectedDate);
+  // Renamed before pruning, so a renamed file is never mistaken for an orphan.
+  const renamed = await renameToCurrentFileNames(retain(selectedDate), imageFiles, deps);
+  let retained = withFileNames(retain(selectedDate), renamed);
   await deps.writeMetadata(deps.dataFolder, retained);
   // An explicit selection can land while the metadata is written; its entry and image must stay too.
   const latestSelectedDate = (await deps.readState(deps.dataFolder))?.selectedDate;
   if (latestSelectedDate !== selectedDate) {
     selectedDate = latestSelectedDate;
-    retained = retain(selectedDate);
+    retained = withFileNames(retain(selectedDate), renamed);
     await deps.writeMetadata(deps.dataFolder, retained);
   }
 
   await pruneOrphanedImages({
     dataFolder: deps.dataFolder,
     entries: retained,
-    keepDates: selectedDate ? [selectedDate] : [],
-    listImageDates: async () => imageDates,
+    keepFileNames: selectedDate ? [appliedFileName(retained, selectedDate)] : [],
+    listImageFiles: async () => imageFiles.map((file) => renamed.get(file) ?? file),
     deleteImage: deps.deleteImage,
   });
 
@@ -103,8 +108,10 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   }
 
   const newest = settled[0];
+  // Otherwise the newest entry's recorded file, which this run may have renamed.
+  const newestEntry = retained.find((entry) => entry.date === newestMetadata.date) ?? newestMetadata;
   return {
-    imagePath: newest.status === 'fulfilled' ? newest.value : path.join(deps.dataFolder, `${newestMetadata.date}.jpg`),
+    imagePath: newest.status === 'fulfilled' && jobs[0].downloaded ? newest.value : resolveImagePath(deps.dataFolder, newestEntry),
     metadata: newestMetadata,
     wallpaperChanged: applied?.outcome.kind === 'applied',
     failedDates: [...failedDates],
@@ -127,28 +134,87 @@ async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<I
   return selected ?? jobs[0];
 }
 
-// The stored history with this run's downloads upserted, capped at the retention limit. A failed date drops
-// out of history. The selected wallpaper is the exception to both: it stays beyond the cap, in its date-ordered
-// place, so history and the current-wallpaper lookup keep showing what is on the desktop, and it survives its
-// own failed download while its image is still on disk.
+// The stored history with this run's downloads upserted by date, capped at the newest MAX_RETAINED_ENTRIES
+// unless every wallpaper is kept. The cap applies whether or not anything was downloaded, so the first refresh
+// after keep-all is switched off trims the archive. A failed date drops out of history. The selected wallpaper
+// is the exception to both: it stays beyond the cap, in its date-ordered place, so history and the
+// current-wallpaper lookup keep showing what is on the desktop, and it survives its own failed download while
+// its image is still on disk. With every wallpaper kept, any stored date survives its failed download that way,
+// so a flaky network never costs an archived image.
 function retainedMetadata(
   stored: StoredImageMetadata[],
   jobs: ImageJob[],
   failedDates: Set<string>,
-  imageDates: string[],
+  imageFiles: string[],
   selectedDate: string | undefined,
+  keepAll: boolean,
 ): StoredImageMetadata[] {
-  let retained = stored.filter(
-    (entry) => !failedDates.has(entry.date) || (entry.date === selectedDate && imageDates.includes(entry.date)),
-  );
-  // Oldest first, so the newest ends up at the front of the history.
-  for (const job of [...jobs].reverse()) {
-    if (job.downloaded && !failedDates.has(job.metadata.date)) {
-      retained = upsertMetadata(retained, job.metadata, selectedDate);
+  const keepsFailed = (entry: StoredImageMetadata) =>
+    (keepAll || entry.date === selectedDate) && imageFiles.includes(storedImageFileName(entry));
+  const byDate = new Map<string, StoredImageMetadata>();
+  for (const entry of stored) {
+    if (!failedDates.has(entry.date) || keepsFailed(entry)) {
+      byDate.set(entry.date, entry);
     }
   }
-  // A kept entry whose re-download failed was passed by the upserts of newer and older dates alike.
-  return retained.sort((a, b) => b.date.localeCompare(a.date));
+  for (const job of jobs) {
+    if (job.downloaded && !failedDates.has(job.metadata.date)) {
+      byDate.set(job.metadata.date, job.metadata);
+    }
+  }
+  const newestFirst = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+  if (keepAll) {
+    return newestFirst;
+  }
+  return newestFirst.filter((entry, index) => index < MAX_RETAINED_ENTRIES || entry.date === selectedDate);
+}
+
+// Renames every entry's image whose file name isn't the one the current naming scheme gives, e.g. a legacy
+// `YYYY-MM-DD.jpg`. Returns the new file name by old file name. An entry with neither file on disk is skipped,
+// and a file another process holds keeps its old name until a later refresh.
+async function renameToCurrentFileNames(
+  entries: StoredImageMetadata[],
+  imageFiles: string[],
+  deps: RunDailyUpdateDeps,
+): Promise<Map<string, string>> {
+  const renamed = new Map<string, string>();
+  for (const entry of entries) {
+    const from = storedImageFileName(entry);
+    const to = buildImageFileName(entry);
+    if (from === to) {
+      continue;
+    }
+    if (!imageFiles.includes(from)) {
+      // Renamed by a run that stopped before it could record the new name.
+      if (imageFiles.includes(to)) {
+        renamed.set(from, to);
+      }
+      continue;
+    }
+    try {
+      await deps.renameImage(deps.dataFolder, from, to);
+    } catch (error) {
+      // Locked: a later refresh tries again. Gone: deleted since it was listed, so there's nothing to rename.
+      if (isLockedError(error) || (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
+        continue;
+      }
+      throw error;
+    }
+    renamed.set(from, to);
+  }
+  return renamed;
+}
+
+function withFileNames(entries: StoredImageMetadata[], renamed: Map<string, string>): StoredImageMetadata[] {
+  return entries.map((entry) => {
+    const fileName = renamed.get(storedImageFileName(entry));
+    return fileName ? { ...entry, fileName } : entry;
+  });
+}
+
+// The selected wallpaper's file, which the desktop may still show even when its entry has left history.
+function appliedFileName(retained: StoredImageMetadata[], selectedDate: string): string {
+  return storedImageFileName(retained.find((entry) => entry.date === selectedDate) ?? { date: selectedDate });
 }
 
 // Settles like `promise`, or rejects with the signal's reason as soon as it aborts, whichever comes first.

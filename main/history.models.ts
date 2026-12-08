@@ -13,8 +13,10 @@ export type GetHistoryDeps = {
 export type PruneOrphanedImagesDeps = {
   dataFolder: string;
   entries: StoredImageMetadata[];
-  // Never deleted even when not in `entries`, e.g. the applied wallpaper, which Explorer may need to redraw.
-  keepDates?: string[];
-  listImageDates: (folder: string) => Promise<string[]>;
-  deleteImage: (folder: string, date: string) => Promise<void>;
+  // File names never deleted even when no entry references them, e.g. the applied wallpaper's, which Explorer
+  // may need to redraw.
+  keepFileNames?: string[];
+  // The `.jpg` file names in the folder.
+  listImageFiles: (folder: string) => Promise<string[]>;
+  deleteImage: (folder: string, fileName: string) => Promise<void>;
 };

@@ -27,6 +27,19 @@ describe('getCurrentWallpaper', () => {
     });
   });
 
+  it('resolves the selected entry to its recorded file name', async () => {
+    const named = { ...entry('2026-08-15'), fileName: '2026-08-15_Matterhorn, Switzerland.jpg' };
+    const deps: GetCurrentWallpaperDeps = {
+      dataFolder: fake('Pictures', 'BingWallpapers'),
+      readMetadata: vi.fn(async () => [entry('2026-08-16'), named]),
+      readState: vi.fn(async () => ({ selectedDate: '2026-08-15' })),
+    };
+
+    const result = await getCurrentWallpaper(deps);
+
+    expect(result).toEqual({ metadata: named, imagePath: fake('Pictures', 'BingWallpapers', '2026-08-15_Matterhorn, Switzerland.jpg') });
+  });
+
   it('returns null when there is no stored metadata yet', async () => {
     const deps: GetCurrentWallpaperDeps = {
       dataFolder: fake('Pictures', 'BingWallpapers'),

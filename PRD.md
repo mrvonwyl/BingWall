@@ -2,7 +2,7 @@
 
 ## Summary
 
-BingWall is a small, installable Windows and macOS desktop app that replaces the official Bing Wallpaper app. It automatically downloads the daily Bing image and sets it as the desktop wallpaper, keeps a local history of the last 8 images with their metadata, and lets the user browse/select from that history — all without the bloat and annoyances of the official app.
+BingWall is a small, installable Windows and macOS desktop app that replaces the official Bing Wallpaper app. It automatically downloads the daily Bing image and sets it as the desktop wallpaper, keeps a local history of the last 8 images (or, optionally, every image) with their metadata, and lets the user browse/select from that history — all without the bloat and annoyances of the official app.
 
 ## Motivation
 
@@ -12,7 +12,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 - Automatically download and set the daily Bing wallpaper with zero manual interaction required
 - Preserve and surface Bing's image metadata (title, description, copyright)
-- Keep a local rolling history of the last 8 daily images, selectable as wallpaper
+- Keep a local rolling history of the last 8 daily images, selectable as wallpaper, or, with "Keep all wallpapers" on, a growing archive of every image
 - Ship as a proper installable app (not a script) for Windows, with auto-update, and for macOS (Apple Silicon), with an update notice
 - Be unobtrusive: runs quietly in the background, no unnecessary prompts/notifications
 
@@ -22,14 +22,15 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Intel or universal macOS builds
 - Per-monitor wallpaper fit-mode customization — global fit mode only for v1
 - Code signing / distribution to other users beyond the author
-- Historical archive beyond 8 images (older images are pruned, not kept forever)
+- Backfilling images older than Bing's 8-day window: the archive starts from the first refresh with "Keep all wallpapers" on, and a longer gap between refreshes leaves a gap in it
+- Capping the archive by count, age or disk size, or deleting single images from it
 
 ## User stories
 
 1. As a user, I want the app to automatically download and set today's Bing wallpaper without me doing anything, so I always have a fresh wallpaper.
 2. As a user, I want the app to keep running quietly in the system tray and start on login, so I don't have to remember to launch it.
 3. As a user, I want to see the current wallpaper's date, title, description, and copyright info in the app window, so I know what I'm looking at.
-4. As a user, I want to browse the last 8 days of wallpapers and pick one to set as my current wallpaper, so I can revisit an image I liked.
+4. As a user, I want to browse my stored wallpapers (the last 8 days by default, or every image since I turned on "Keep all wallpapers") and pick one to set as my current wallpaper, so I can revisit an image I liked.
 5. As a user, I want to control whether a genuinely new daily image auto-overrides my manual pick (a toggle), so I can decide whether "today's image" always wins or my choice sticks.
 6. As a user, I want a manual refresh button that shows me an error if the fetch fails, so I can troubleshoot without being nagged by background failures.
 7. As a user, I want a one-click way to export/copy the currently displayed image into my Downloads folder (named with its date and location), so I can reuse it elsewhere.
@@ -46,8 +47,9 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 ### Local storage
 - Store images and metadata under `%USERPROFILE%\Pictures\BingWallpapers\` (macOS: `~/Pictures/BingWallpapers/`)
-- Images named `YYYY-MM-DD.jpg`; a single `metadata.json` index holds title/description/copyright/copyright-link for all retained entries
-- Retain at most 8 images/entries (matching the Bing API window); prune older ones automatically
+- Images named `YYYY-MM-DD_<location>.jpg` (e.g. `2026-12-02_Die Altstadt von Valletta, Malta.jpg`), the same name the Download action uses. Characters Windows or macOS reject in file names become spaces, trailing dots and spaces are dropped, and a long location is shortened (at a word where possible) so the path stays well under Windows' 260-character limit; an image without a location is named `YYYY-MM-DD.jpg`
+- A single `metadata.json` index holds title/description/copyright/copyright-link for all retained entries, plus each image's file name (`fileName`). An entry without `fileName` was stored under the earlier `YYYY-MM-DD.jpg` naming and still resolves to that file
+- By default, retain the newest 8 images/entries (matching the Bing API window) plus the selected wallpaper, and prune older ones automatically; with "Keep all wallpapers" on, retain every image as an archive (see History & manual selection). Pruning deletes any `.jpg` in the data folder that no retained entry references
 - Settings persist as a two-tier config: a small bootstrap pointer file in `%APPDATA%\BingWall\` (macOS: `~/Library/Application Support/BingWall/`) holding the current data-folder path, and a full `settings.json` co-located inside the data folder itself (for easy single-folder backup)
 
 ### Wallpaper application
@@ -56,7 +58,8 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Use Fill fit mode globally (no per-monitor override in v1); note that ultrawide monitors will show a cropped image under Fill since Bing images are native 16:9
 
 ### History & manual selection
-- Display the last 8 retained images as a picker strip in the main window
+- Display every retained image as a picker strip in the main window
+- A "Keep all wallpapers" setting (default off) governs retention: when off, refreshes trim history to the newest 8 entries (plus the selected wallpaper); when on, refreshes never trim and download only dates not stored yet, a failed download never removes a stored entry or image, and a market switch re-downloads only the dates Bing returns for the new market, leaving older archived entries untouched
 - Selecting a thumbnail immediately sets that image as the desktop wallpaper
 - A "Daily auto-refresh" setting (default on) governs whether a genuine new daily image automatically overrides a manual selection; when off, manual selection persists until the user changes it
 

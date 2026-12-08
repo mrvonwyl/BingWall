@@ -11,12 +11,19 @@ export type Settings = {
   market: Market;
   startMinimized: boolean;
   searchEngine: SearchEngine;
+  // Refreshes keep every stored image instead of trimming history to the newest 8.
+  keepAllWallpapers: boolean;
 };
 
 // The settings as they were before an update and as it wrote them.
 export type SettingsUpdate = {
   previous: Settings;
   next: Settings;
+};
+
+// A refresh a settings change starts: a market switch replaces the stored images, an ordinary one doesn't.
+export type SettingsRefresh = {
+  replaceExisting: boolean;
 };
 
 // Returns the settings to write, or null to leave them as they are.
@@ -28,4 +35,5 @@ export const DEFAULT_SETTINGS: Settings = {
   market: 'de-DE',
   startMinimized: true,
   searchEngine: 'google',
+  keepAllWallpapers: false,
 };

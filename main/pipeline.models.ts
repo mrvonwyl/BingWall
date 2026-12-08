@@ -12,13 +12,19 @@ export type RunDailyUpdateDeps = {
   resolutionOverride: ImageResolution | null;
   dataFolder: string;
   dailyAutoRefresh: boolean;
+  // Keep every stored entry and image instead of trimming history to the newest MAX_RETAINED_ENTRIES.
+  keepAllWallpapers: boolean;
   readMetadata: (folder: string) => Promise<StoredImageMetadata[]>;
   writeMetadata: (folder: string, entries: StoredImageMetadata[]) => Promise<void>;
-  saveImage: (folder: string, date: string, data: ArrayBuffer) => Promise<string>;
+  // Resolves with the saved image's path.
+  saveImage: (folder: string, fileName: string, data: ArrayBuffer) => Promise<string>;
   // The applier host's `apply`: resolves with the outcome, never rejects for an apply failure.
   setWallpaper: (imagePath: string) => Promise<ApplyOutcome>;
-  listImageDates: (folder: string) => Promise<string[]>;
-  deleteImage: (folder: string, date: string) => Promise<void>;
+  // The `.jpg` file names in the data folder.
+  listImageFiles: (folder: string) => Promise<string[]>;
+  deleteImage: (folder: string, fileName: string) => Promise<void>;
+  // Renames an image in the data folder; rejects with the file system's error code, e.g. ENOENT or EBUSY.
+  renameImage: (folder: string, fromFileName: string, toFileName: string) => Promise<void>;
   readState: (folder: string) => Promise<WallpaperState | null>;
   writeState: (folder: string, state: WallpaperState) => Promise<void>;
   // Aborted when a newer refresh replaces this one.

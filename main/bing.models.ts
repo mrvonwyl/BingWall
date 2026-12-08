@@ -39,4 +39,7 @@ export type StoredImageMetadata = {
   description: string;
   copyright: string;
   copyrightlink: string;
+  // The image's file in the data folder. Absent for an image stored before file names were recorded, whose
+  // file is the legacy `YYYY-MM-DD.jpg`. Resolve it with `resolveImagePath`, never by hand.
+  fileName?: string;
 };
