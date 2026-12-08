@@ -18,7 +18,7 @@ import type { RunDailyUpdateResult } from './pipeline.models.js';
 import { describePartialDownloadFailure, describeRefreshError } from './refreshError.js';
 import { createRefreshRunner } from './refreshRunner.js';
 import type { RefreshRun } from './refreshRunner.models.js';
-import { readSettings, readSettingsInOrder, updateSettings } from './settings.js';
+import { readSettings, readSettingsInOrder, refreshAfterSettingsChange, updateSettings } from './settings.js';
 import type { Settings } from './settings.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
@@ -323,8 +323,9 @@ ipcMain.handle('update-settings', async (_event, change: Partial<Settings>) => {
   const update = await updateSettings(getDataFolder(), (current) => ({ ...current, ...change }));
   const { previous, next } = update!;
 
-  if (next.market !== previous.market) {
-    void performRefresh(true);
+  const refresh = refreshAfterSettingsChange({ previous, next });
+  if (refresh) {
+    void performRefresh(refresh.replaceExisting);
   }
 
   return next;

@@ -21,6 +21,11 @@ export type SettingsUpdate = {
   next: Settings;
 };
 
+// A refresh a settings change starts: a market switch replaces the stored images, an ordinary one doesn't.
+export type SettingsRefresh = {
+  replaceExisting: boolean;
+};
+
 // Returns the settings to write, or null to leave them as they are.
 export type SettingsUpdater = (current: Settings) => Settings | null;
 

@@ -1,7 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { MARKETS } from './bing.models.js';
-import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings, type SettingsUpdate, type SettingsUpdater } from './settings.models.js';
+import {
+  DEFAULT_SETTINGS,
+  SEARCH_ENGINES,
+  type Settings,
+  type SettingsRefresh,
+  type SettingsUpdate,
+  type SettingsUpdater,
+} from './settings.models.js';
 
 // Settings are changed from more than one place (the settings pane, an explicit selection turning daily
 // auto-refresh off). Each read-modify-write runs only after the previous one finished, so none undoes another.
@@ -58,4 +65,17 @@ export async function writeSettings(folder: string, settings: Settings): Promise
   const tempFile = `${target}.${process.pid}.tmp`;
   await fs.writeFile(tempFile, JSON.stringify(settings, null, 2), 'utf-8');
   await fs.rename(tempFile, target);
+}
+
+// The refresh a saved settings change calls for, or null for none. A new market replaces the stored images
+// with its own (a market switch). Switching "Keep all wallpapers" off needs an ordinary refresh, which trims
+// history to the newest 8 and prunes the rest; a market switch trims too, so one refresh covers both.
+export function refreshAfterSettingsChange({ previous, next }: SettingsUpdate): SettingsRefresh | null {
+  if (next.market !== previous.market) {
+    return { replaceExisting: true };
+  }
+  if (previous.keepAllWallpapers && !next.keepAllWallpapers) {
+    return { replaceExisting: false };
+  }
+  return null;
 }
