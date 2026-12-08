@@ -135,7 +135,8 @@ describe('createRefreshRunner', () => {
       return { ok: true, status: 200, json: async () => ({}), arrayBuffer };
     });
 
-    const files = new Map<string, string>([['2026-08-16', 'de-DE'], ['2026-08-15', 'de-DE']]);
+    // Keyed by file name; the stored de-DE images still have legacy names.
+    const files = new Map<string, string>([['2026-08-16.jpg', 'de-DE'], ['2026-08-15.jpg', 'de-DE']]);
     let metadata: StoredImageMetadata[] = [
       { date: '2026-08-16', title: 'de-DE title', description: '', copyright: '', copyrightlink: '' },
       { date: '2026-08-15', title: 'de-DE title', description: '', copyright: '', copyrightlink: '' },
@@ -158,17 +159,17 @@ describe('createRefreshRunner', () => {
           writeMetadata: async (_folder, entries) => {
             metadata = entries;
           },
-          saveImage: async (_folder, date, data) => {
-            files.set(date, new TextDecoder().decode(data));
-            return `data/${date}.jpg`;
+          saveImage: async (_folder, fileName, data) => {
+            files.set(fileName, new TextDecoder().decode(data));
+            return `data/${fileName}`;
           },
           setWallpaper: async (imagePath): Promise<ApplyOutcome> => {
-            appliedMarkets.push(files.get(/(\d{4}-\d{2}-\d{2})/.exec(imagePath)![1])!);
+            appliedMarkets.push(files.get(imagePath.slice('data/'.length))!);
             return { kind: 'applied' };
           },
-          listImageFiles: async () => [...files.keys()].map((date) => `${date}.jpg`),
+          listImageFiles: async () => [...files.keys()],
           deleteImage: async (_folder, fileName) => {
-            files.delete(fileName.replace(/\.jpg$/, ''));
+            files.delete(fileName);
           },
           readState: async () => state,
           writeState: async (_folder, next) => {
@@ -180,7 +181,7 @@ describe('createRefreshRunner', () => {
     const first = runner.refresh(true);
     await vi.waitFor(() => expect(fetchImpl.mock.calls.filter(([url]) => url.includes('OHR.en-US'))).toHaveLength(3));
     firstMarketGates.get('20260814')!.resolve(new ArrayBuffer(0));
-    await vi.waitFor(() => expect(files.get('2026-08-14')).toBe('en-US'));
+    await vi.waitFor(() => expect(files.get('2026-08-14_en-US place.jpg')).toBe('en-US'));
 
     market = 'en-GB';
     const second = runner.refresh(false);
@@ -190,7 +191,11 @@ describe('createRefreshRunner', () => {
 
     await expect(first).resolves.toEqual({ status: 'aborted' });
     await expect(second).resolves.toMatchObject({ status: 'done' });
-    expect(Object.fromEntries(files)).toEqual({ '2026-08-16': 'en-GB', '2026-08-15': 'en-GB', '2026-08-14': 'en-GB' });
+    expect(Object.fromEntries(files)).toEqual({
+      '2026-08-16_en-GB place.jpg': 'en-GB',
+      '2026-08-15_en-GB place.jpg': 'en-GB',
+      '2026-08-14_en-GB place.jpg': 'en-GB',
+    });
     expect(metadata.map((entry) => entry.title)).toEqual(['en-GB title', 'en-GB title', 'en-GB title']);
     expect(appliedMarkets).toEqual(['en-GB']);
     expect(state).toEqual({ selectedDate: '2026-08-16' });
@@ -226,7 +231,7 @@ describe('createRefreshRunner', () => {
           signal,
           readMetadata: async () => [],
           writeMetadata: async () => undefined,
-          saveImage: async (_folder, date) => `data/${date}.jpg`,
+          saveImage: async (_folder, fileName) => `data/${fileName}`,
           setWallpaper: async () => (runNumber === 1 ? firstApply.promise : { kind: 'applied' }),
           listImageFiles: async () => [],
           deleteImage: async () => undefined,

@@ -14,7 +14,8 @@ export type RunDailyUpdateDeps = {
   dailyAutoRefresh: boolean;
   readMetadata: (folder: string) => Promise<StoredImageMetadata[]>;
   writeMetadata: (folder: string, entries: StoredImageMetadata[]) => Promise<void>;
-  saveImage: (folder: string, date: string, data: ArrayBuffer) => Promise<string>;
+  // Resolves with the saved image's path.
+  saveImage: (folder: string, fileName: string, data: ArrayBuffer) => Promise<string>;
   // The applier host's `apply`: resolves with the outcome, never rejects for an apply failure.
   setWallpaper: (imagePath: string) => Promise<ApplyOutcome>;
   // The `.jpg` file names in the data folder.

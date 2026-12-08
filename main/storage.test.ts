@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteImage, listImageFiles, relocateDataFolder, saveImage, upsertMetadata } from './storage.js';
+import { buildImageFileName, deleteImage, listImageFiles, relocateDataFolder, saveImage, upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './storage.models.js';
 
 function entry(date: string): StoredImageMetadata {
@@ -94,14 +94,14 @@ describe('saveImage', () => {
     }
   });
 
-  it('writes the image as <date>.jpg and leaves no temp file behind', async () => {
+  it('writes the image under the given file name and leaves no temp file behind', async () => {
     tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-save-'));
 
-    const imagePath = await saveImage(tempFolder, '2026-08-16', new Uint8Array([1, 2, 3]).buffer);
+    const imagePath = await saveImage(tempFolder, '2026-08-16_Matterhorn, Switzerland.jpg', new Uint8Array([1, 2, 3]).buffer);
 
-    expect(imagePath).toBe(path.join(tempFolder, '2026-08-16.jpg'));
+    expect(imagePath).toBe(path.join(tempFolder, '2026-08-16_Matterhorn, Switzerland.jpg'));
     expect([...(await fs.readFile(imagePath))]).toEqual([1, 2, 3]);
-    expect(await fs.readdir(tempFolder)).toEqual(['2026-08-16.jpg']);
+    expect(await fs.readdir(tempFolder)).toEqual(['2026-08-16_Matterhorn, Switzerland.jpg']);
   });
 
   it('never leaves a partial .jpg when the write fails part-way, and keeps the previous file', async () => {
@@ -115,7 +115,7 @@ describe('saveImage', () => {
       throw new Error('disk full');
     });
 
-    await expect(saveImage(tempFolder, '2026-08-16', new Uint8Array([1, 2, 3]).buffer)).rejects.toThrow('disk full');
+    await expect(saveImage(tempFolder, '2026-08-16.jpg', new Uint8Array([1, 2, 3]).buffer)).rejects.toThrow('disk full');
 
     vi.restoreAllMocks();
     expect(await fs.readdir(tempFolder)).toEqual(['2026-08-16.jpg']);
@@ -140,7 +140,7 @@ describe('saveImage', () => {
       return realRename(from, to);
     });
 
-    await saveImage(tempFolder, '2026-08-16', new Uint8Array([1, 2, 3]).buffer);
+    await saveImage(tempFolder, '2026-08-16.jpg', new Uint8Array([1, 2, 3]).buffer);
 
     expect(rename).toHaveBeenCalledTimes(4);
     vi.restoreAllMocks();
@@ -154,7 +154,7 @@ describe('saveImage', () => {
     await fs.writeFile(imagePath, Buffer.from([9, 9, 9, 9]));
     const rename = vi.spyOn(fs, 'rename').mockRejectedValue(lockedError('EBUSY'));
 
-    await expect(saveImage(tempFolder, '2026-08-16', new Uint8Array([1, 2, 3]).buffer)).rejects.toThrow('EBUSY');
+    await expect(saveImage(tempFolder, '2026-08-16.jpg', new Uint8Array([1, 2, 3]).buffer)).rejects.toThrow('EBUSY');
 
     expect(rename.mock.calls.length).toBeGreaterThan(1);
     expect(rename.mock.calls.length).toBeLessThanOrEqual(5);
@@ -167,7 +167,7 @@ describe('saveImage', () => {
     tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-save-'));
     const rename = vi.spyOn(fs, 'rename').mockRejectedValue(lockedError('ENOSPC'));
 
-    await expect(saveImage(tempFolder, '2026-08-16', new Uint8Array([1, 2, 3]).buffer)).rejects.toThrow('ENOSPC');
+    await expect(saveImage(tempFolder, '2026-08-16.jpg', new Uint8Array([1, 2, 3]).buffer)).rejects.toThrow('ENOSPC');
 
     expect(rename).toHaveBeenCalledTimes(1);
     vi.restoreAllMocks();
@@ -193,5 +193,54 @@ describe('relocateDataFolder', () => {  let oldFolder: string;
 
     expect((await fs.readdir(newFolder)).sort()).toEqual(['2026-08-16.jpg', 'metadata.json']);
     await expect(fs.access(oldFolder)).rejects.toThrow();
+  });
+});
+
+describe('buildImageFileName', () => {
+  const named = (description: string, date = '2026-12-02') => buildImageFileName({ date, description });
+
+  it('names the image by date and location', () => {
+    expect(named('Die Altstadt von Valletta, Malta')).toBe('2026-12-02_Die Altstadt von Valletta, Malta.jpg');
+  });
+
+  it('turns characters Windows or macOS reject into spaces and collapses the whitespace', () => {
+    expect(named('Foo: Bar/Baz*Qux? <"a|b"> \\ c\tend')).toBe('2026-12-02_Foo Bar Baz Qux a b c end.jpg');
+  });
+
+  it('strips trailing dots and spaces, which Windows drops from file names', () => {
+    expect(named('Mount Fuji, Japan. . ')).toBe('2026-12-02_Mount Fuji, Japan.jpg');
+  });
+
+  it('names an image without a location just by its date', () => {
+    expect(named('')).toBe('2026-12-02.jpg');
+    expect(named(' ?*: ')).toBe('2026-12-02.jpg');
+    expect(named('...')).toBe('2026-12-02.jpg');
+  });
+
+  it('caps a long location at a word boundary', () => {
+    const location = `${'Lorem ipsum dolor sit amet '.repeat(10)}end`;
+
+    const name = named(location);
+
+    // 100 bytes of location: "Lorem ipsum dolor sit amet " is 27 characters, so the 100th falls inside the 4th "sit".
+    expect(name).toBe(`2026-12-02_${'Lorem ipsum dolor sit amet '.repeat(3)}Lorem ipsum dolor.jpg`);
+  });
+
+  it('cuts mid-word when the location has no space to cut at', () => {
+    expect(named('x'.repeat(300))).toBe(`2026-12-02_${'x'.repeat(100)}.jpg`);
+  });
+
+  it('caps by bytes, so a long Japanese location fits a macOS file name, and never splits a character', () => {
+    const name = named('富士山'.repeat(50));
+
+    // Each of these characters is 3 bytes in UTF-8: 33 fit in 100 bytes.
+    expect(name).toBe(`2026-12-02_${'富士山'.repeat(11)}.jpg`);
+    expect(Buffer.byteLength(name)).toBeLessThan(255);
+  });
+
+  it('strips a trailing dot the cap leaves behind', () => {
+    const location = `${'a'.repeat(60)} ${'b'.repeat(30)}. ${'c'.repeat(30)}`;
+
+    expect(named(location)).toBe(`2026-12-02_${'a'.repeat(60)} ${'b'.repeat(30)}.jpg`);
   });
 });
