@@ -2,7 +2,7 @@
 
 ## Summary
 
-BingWall is a small, installable Windows and macOS desktop app that replaces the official Bing Wallpaper app. It automatically downloads the daily Bing image and sets it as the desktop wallpaper, keeps a local history of the last 8 images with their metadata, and lets the user browse/select from that history — all without the bloat and annoyances of the official app.
+BingWall is a small, installable Windows and macOS desktop app that replaces the official Bing Wallpaper app. It automatically downloads the daily Bing image and sets it as the desktop wallpaper, keeps a local history of the last 8 images (or, optionally, every image) with their metadata, and lets the user browse/select from that history — all without the bloat and annoyances of the official app.
 
 ## Motivation
 
@@ -12,7 +12,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 - Automatically download and set the daily Bing wallpaper with zero manual interaction required
 - Preserve and surface Bing's image metadata (title, description, copyright)
-- Keep a local rolling history of the last 8 daily images, selectable as wallpaper
+- Keep a local rolling history of the last 8 daily images, selectable as wallpaper, or, with "Keep all wallpapers" on, a growing archive of every image
 - Ship as a proper installable app (not a script) for Windows, with auto-update, and for macOS (Apple Silicon), with an update notice
 - Be unobtrusive: runs quietly in the background, no unnecessary prompts/notifications
 
@@ -22,7 +22,8 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Intel or universal macOS builds
 - Per-monitor wallpaper fit-mode customization — global fit mode only for v1
 - Code signing / distribution to other users beyond the author
-- Historical archive beyond 8 images (older images are pruned, not kept forever)
+- Backfilling images older than Bing's 8-day window: the archive starts from the first refresh with "Keep all wallpapers" on, and a longer gap between refreshes leaves a gap in it
+- Capping the archive by count, age or disk size, or deleting single images from it
 
 ## User stories
 
@@ -56,7 +57,8 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Use Fill fit mode globally (no per-monitor override in v1); note that ultrawide monitors will show a cropped image under Fill since Bing images are native 16:9
 
 ### History & manual selection
-- Display the last 8 retained images as a picker strip in the main window
+- Display every retained image as a picker strip in the main window
+- A "Keep all wallpapers" setting (default off) governs retention: when off, refreshes trim history to the newest 8 entries (plus the selected wallpaper); when on, refreshes never trim and download only dates not stored yet, a failed download never removes a stored entry or image, and a market switch re-downloads only the dates Bing returns for the new market, leaving older archived entries untouched
 - Selecting a thumbnail immediately sets that image as the desktop wallpaper
 - A "Daily auto-refresh" setting (default on) governs whether a genuine new daily image automatically overrides a manual selection; when off, manual selection persists until the user changes it
 

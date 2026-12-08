@@ -36,11 +36,13 @@ export async function readSettings(folder: string): Promise<Settings> {
     const raw = await fs.readFile(path.join(folder, 'settings.json'), 'utf-8');
     const settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) };
     // A market Bing doesn't serve, such as the dropped de-CH, falls back to the default market;
-    // an unknown search engine falls back to the default engine.
+    // an unknown search engine falls back to the default engine; a non-boolean keep-all falls back to off.
     return {
       ...settings,
       market: MARKETS.includes(settings.market) ? settings.market : DEFAULT_SETTINGS.market,
       searchEngine: SEARCH_ENGINES.includes(settings.searchEngine) ? settings.searchEngine : DEFAULT_SETTINGS.searchEngine,
+      keepAllWallpapers:
+        typeof settings.keepAllWallpapers === 'boolean' ? settings.keepAllWallpapers : DEFAULT_SETTINGS.keepAllWallpapers,
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) {
