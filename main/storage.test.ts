@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildImageFileName, deleteImage, listImageFiles, relocateDataFolder, saveImage, upsertMetadata } from './storage.js';
+import { buildImageFileName, deleteImage, listImageFiles, relocateDataFolder, renameImage, saveImage, upsertMetadata } from './storage.js';
 import type { StoredImageMetadata } from './storage.models.js';
 
 function entry(date: string): StoredImageMetadata {
@@ -81,6 +81,22 @@ describe('listImageFiles + deleteImage', () => {
   it('returns an empty list when the folder does not exist yet', async () => {
     const files = await listImageFiles('C:\\fake\\Pictures\\BingWallpapers');
     expect(files).toEqual([]);
+  });
+
+  it('renames an image by its file name, keeping its contents', async () => {
+    tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-storage-'));
+    await fs.writeFile(path.join(tempFolder, '2026-08-15.jpg'), 'image');
+
+    await renameImage(tempFolder, '2026-08-15.jpg', '2026-08-15_Matterhorn, Switzerland.jpg');
+
+    expect(await listImageFiles(tempFolder)).toEqual(['2026-08-15_Matterhorn, Switzerland.jpg']);
+    expect(await fs.readFile(path.join(tempFolder, '2026-08-15_Matterhorn, Switzerland.jpg'), 'utf-8')).toBe('image');
+  });
+
+  it('rejects with ENOENT when the image to rename is missing', async () => {
+    tempFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'bingwall-storage-'));
+
+    await expect(renameImage(tempFolder, '2026-08-15.jpg', '2026-08-15_Matterhorn.jpg')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
 
