@@ -676,6 +676,19 @@ describe('runDailyUpdate', () => {
       return { store, deps };
     }
 
+    // The `count` dates up to and including `newest`, newest first.
+    const datesUpTo = (newest: string, count: number) =>
+      Array.from({ length: count }, (_, back) => {
+        const day = new Date(`${newest}T00:00:00Z`);
+        day.setUTCDate(day.getUTCDate() - back);
+        return day.toISOString().slice(0, 10);
+      });
+
+    // Bing's 8-day window ending at `newest`, as an `HPImageArchive` response.
+    const windowResponse = (newest: string): HPImageArchiveResponse => ({
+      images: datesUpTo(newest, 8).flatMap((date) => dayResponse(date).images),
+    });
+
     const writtenDates = (deps: RunDailyUpdateDeps) =>
       ((deps.writeMetadata as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1] as { date: string }[]).map(
         (entry) => entry.date,
@@ -860,19 +873,6 @@ describe('runDailyUpdate', () => {
     });
 
     describe('with keep all wallpapers on', () => {
-      // The `count` dates up to and including `newest`, newest first.
-      const datesUpTo = (newest: string, count: number) =>
-        Array.from({ length: count }, (_, back) => {
-          const day = new Date(`${newest}T00:00:00Z`);
-          day.setUTCDate(day.getUTCDate() - back);
-          return day.toISOString().slice(0, 10);
-        });
-
-      // Bing's 8-day window ending at `newest`, as an `HPImageArchive` response.
-      const windowResponse = (newest: string): HPImageArchiveResponse => ({
-        images: datesUpTo(newest, 8).flatMap((date) => dayResponse(date).images),
-      });
-
       const savedDates = (deps: Partial<RunDailyUpdateDeps>) =>
         (deps.saveImage as ReturnType<typeof vi.fn>).mock.calls.map(([, fileName]) => (fileName as string).slice(0, 10));
 
@@ -948,6 +948,24 @@ describe('runDailyUpdate', () => {
         expect(memory.store.metadata.slice(8)).toEqual(archive.slice(8));
         expect(deps.deleteImage).not.toHaveBeenCalled();
         expect([...memory.store.files].sort()).toEqual(datesUpTo('2026-08-15', 11).map(savedName).sort());
+      });
+    });
+
+    describe('once keep all wallpapers is switched off', () => {
+      it('trims 20 stored entries to the newest 8 plus the selected one and prunes the rest, with nothing new to download', async () => {
+        const archive = datesUpTo('2026-08-18', 20);
+        const memory = memoryStore(archive.map(storedEntry), '2026-08-01');
+        const deps = buildDeps({ ...memory.deps, dailyAutoRefresh: false, fetchImpl: fetchFor(windowResponse('2026-08-18')) });
+
+        await runDailyUpdate(deps);
+
+        const kept = [...archive.slice(0, 8), '2026-08-01'];
+        expect(deps.saveImage).not.toHaveBeenCalled();
+        expect(writtenDates(deps)).toEqual(kept);
+        expect(memory.store.metadata.at(-1)).toEqual(storedEntry('2026-08-01'));
+        expect([...memory.store.files].sort()).toEqual(kept.map(savedName).sort());
+        expect(deps.deleteImage).toHaveBeenCalledTimes(11);
+        expect(deps.setWallpaper).not.toHaveBeenCalled();
       });
     });
   });

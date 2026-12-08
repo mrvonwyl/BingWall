@@ -1,5 +1,6 @@
 import "./index.models.js";
 import { stripOffset, thumbnailsToLoad } from "./gallery.js";
+import { needsTrimConfirmation } from "./keepAllWallpapers.js";
 import { creditQuery, searchUrl } from "./search.js";
 import type {
   HistoryItemPayload,
@@ -506,9 +507,25 @@ async function renderSettings(): Promise<void> {
     void update({ startMinimized: startMinimizedCheckbox.checked });
   });
 
-  // Takes effect at the next refresh.
+  // Switching it off deletes the older images, so with more than 8 stored it is confirmed first, and
+  // cancelling leaves it on. Once saved as off, main refreshes at once to trim history; switching it on
+  // takes effect at the next refresh.
   keepAllWallpapersCheckbox.addEventListener("change", () => {
-    void update({ keepAllWallpapers: keepAllWallpapersCheckbox.checked });
+    void (async () => {
+      const keepAllWallpapers = keepAllWallpapersCheckbox.checked;
+      const storedCount = (await window.bingwall.getHistory()).length;
+      if (
+        needsTrimConfirmation({ keepAllWallpapers, storedCount }) &&
+        !window.confirm(
+          `Switch off "Keep all wallpapers"? ${storedCount} images are stored. ` +
+            "All but the newest 8 and the current wallpaper will be deleted from the data folder.",
+        )
+      ) {
+        keepAllWallpapersCheckbox.checked = true;
+        return;
+      }
+      await update({ keepAllWallpapers });
+    })();
   });
 
   resolutionSelect.addEventListener("change", () => {
