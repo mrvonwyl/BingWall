@@ -109,6 +109,68 @@ describe('updates on macOS', () => {
     expect(updater.checkForUpdates).not.toHaveBeenCalled();
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
   });
+
+  // Each call to the returned fetch answers with the next tag, or fails on null.
+  function fetchSequence(...tags: (string | null)[]) {
+    return vi.fn(async (_url: string) => {
+      const tag = tags.shift();
+      if (!tag) {
+        throw new Error('offline');
+      }
+      return { ok: true, status: 200, json: async () => release(tag), arrayBuffer: async () => new ArrayBuffer(0) };
+    });
+  }
+
+  const offer = (tag: string) => ({ state: 'download-available', version: tag.slice(1), url: release(tag).html_url });
+
+  it('keeps offering a download through a failed background check, without showing checking or the failure', async () => {
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', null), logError }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual(offer('v1.2.0'));
+    expect(seen).toEqual([]);
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the same release again', 'v1.2.0', []],
+    ['a newer release', 'v1.3.0', [offer('v1.3.0')]],
+    ['no newer release', 'v1.1.0', [{ state: 'up-to-date' }]],
+  ])('replaces an offered download only with the result of a background check that finds %s', async (_case, tag, changes) => {
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', tag) }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    await updates.check({ manual: false });
+
+    expect(seen).toEqual(changes);
+  });
+
+  it('shows a manual check and its failure over an offered download', async () => {
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', null) }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    await updates.check({ manual: true });
+
+    expect(seen).toEqual([{ state: 'checking' }, { state: 'check-failed', reason: 'offline', manual: true }]);
+  });
+
+  it('opens the latest offered release page even after a manual check has replaced the offer', async () => {
+    const openExternal = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', null), openExternal }));
+    await updates.check({ manual: false });
+    await updates.check({ manual: true });
+
+    updates.install();
+
+    expect(openExternal).toHaveBeenCalledWith(release('v1.2.0').html_url);
+  });
 });
 
 describe('updates on Windows', () => {

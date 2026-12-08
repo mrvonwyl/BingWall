@@ -1,3 +1,4 @@
+import type { FetchImpl } from './bing.models.js';
 import type { CheckOptions, Updates, UpdatesDeps, UpdateStatus } from './updates.models.js';
 
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/mrvonwyl/BingWall/releases/latest';
@@ -10,14 +11,15 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   const isMac = platform === 'darwin';
   // Unpackaged (dev) runs never check: on Windows they never touch electron-updater, so they can't
   // download or install anything over the installed copy.
-  const isAvailable = isPackaged;
-
-  let status: UpdateStatus = isAvailable ? { state: 'idle' } : { state: 'unavailable' };
+  let status: UpdateStatus = isPackaged ? { state: 'idle' } : { state: 'unavailable' };
   const listeners = new Set<(status: UpdateStatus) => void>();
   let running: Promise<UpdateStatus> | null = null;
   // Whether the user started the running check or joined it: only their checks' failures are shown.
   // False between checks, so an updater error outside a check stays silent too.
   let runningIsManual = false;
+  // macOS: the release page of the latest offered download, kept after the status moves on so a
+  // Download item built from the offer still opens it.
+  let offeredUrl: string | null = null;
 
   function setStatus(next: UpdateStatus): void {
     if (JSON.stringify(next) === JSON.stringify(status)) {
@@ -26,6 +28,13 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     // A downloaded update stays ready until it's installed: later checks only replace it with a newer download.
     if (status.state === 'ready-to-install' && next.state !== 'ready-to-install') {
       return;
+    }
+    // An offered download stays until a check succeeds: background checks show neither checking nor their failure over it.
+    if (status.state === 'download-available' && !runningIsManual && (next.state === 'checking' || next.state === 'check-failed')) {
+      return;
+    }
+    if (next.state === 'download-available') {
+      offeredUrl = next.url;
     }
     status = next;
     for (const listener of listeners) {
@@ -45,7 +54,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     setStatus({ state: 'check-failed', reason: describeError(error), manual: runningIsManual });
   }
 
-  if (!isMac && isAvailable) {
+  if (!isMac && isPackaged) {
     // Download a newer version in the background, and install it on quit if the user never restarts to update.
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = true;
@@ -63,7 +72,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   }
 
   function check({ manual }: CheckOptions): Promise<UpdateStatus> {
-    if (!isAvailable) {
+    if (!isPackaged) {
       return Promise.resolve(status);
     }
     runningIsManual ||= manual;
@@ -78,7 +87,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     setStatus({ state: 'checking' });
     try {
       if (isMac) {
-        setStatus(await checkLatestRelease(deps));
+        setStatus(await checkLatestRelease(deps.currentVersion, deps.fetchImpl));
       } else {
         // Resolves once the check is done; a newer version then downloads in the background.
         await updater.checkForUpdates();
@@ -91,8 +100,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
 
   function install(): void {
     if (isMac) {
-      if (status.state === 'download-available') {
-        openExternal(status.url);
+      if (offeredUrl) {
+        openExternal(offeredUrl);
       }
       return;
     }
@@ -118,7 +127,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
 
 // macOS: is the latest GitHub release newer than the running app? Throws when GitHub can't be reached
 // or answers with something unexpected.
-async function checkLatestRelease({ currentVersion, fetchImpl }: UpdatesDeps): Promise<UpdateStatus> {
+async function checkLatestRelease(currentVersion: string, fetchImpl: FetchImpl): Promise<UpdateStatus> {
   const response = await fetchImpl(LATEST_RELEASE_URL);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
