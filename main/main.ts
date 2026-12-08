@@ -61,11 +61,15 @@ const updates = createUpdates({
   updater: autoUpdater,
   fetchImpl: fetch,
   openExternal: (url) => void shell.openExternal(url),
-  prepareToQuit: () => {
-    isQuitting = true;
-  },
+  prepareToQuit,
   logError: (message, error) => console.error(message, error),
 });
+
+// Quitting, unlike closing the window, really closes it instead of hiding it to the tray. Restart to update
+// goes through here too, so the installer can replace the app.
+function prepareToQuit(): void {
+  isQuitting = true;
+}
 
 function getDataFolder(): string {
   return dataFolder;
@@ -163,7 +167,7 @@ function buildTrayMenu(): Menu {
         openFolder: () => void shell.openPath(getDataFolder()),
         installUpdate: () => updates.install(),
         quit: () => {
-          isQuitting = true;
+          prepareToQuit();
           app.quit();
         },
       },

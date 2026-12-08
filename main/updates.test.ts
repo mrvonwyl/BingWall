@@ -19,7 +19,9 @@ const release = (tag: string) => ({ tag_name: tag, html_url: `https://github.com
 // A stand-in for electron-updater's autoUpdater: an event emitter whose check emits scripted events.
 function fakeUpdater(script: (updater: EventEmitter) => void | Promise<void> = () => {}) {
   const updater = Object.assign(new EventEmitter(), {
-    checkForUpdatesAndNotify: vi.fn(async () => {
+    autoDownload: false,
+    autoInstallOnAppQuit: false,
+    checkForUpdates: vi.fn(async () => {
       await script(updater);
       return null;
     }),
@@ -92,12 +94,35 @@ describe('updates on macOS', () => {
     updates.install();
 
     expect(openExternal).toHaveBeenCalledWith('https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0');
-    expect(updater.checkForUpdatesAndNotify).not.toHaveBeenCalled();
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
   });
 });
 
 describe('updates on Windows', () => {
+  it('follows a newer version from available through downloading to ready to install', async () => {
+    let finishDownload!: () => void;
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('update-available', { version: '1.2.0' });
+      emitter.emit('download-progress', { percent: 40 });
+      finishDownload = () => emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'downloading', version: '1.2.0' });
+    finishDownload();
+
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce();
+    expect(seen).toEqual([
+      { state: 'checking' },
+      { state: 'downloading', version: '1.2.0' },
+      { state: 'ready-to-install', version: '1.2.0' },
+    ]);
+  });
+
   it('checks through electron-updater and reports up to date when it finds nothing newer', async () => {
     const updater = fakeUpdater((emitter) => {
       emitter.emit('checking-for-update');
@@ -109,7 +134,7 @@ describe('updates on Windows', () => {
 
     const status = await updates.check({ manual: false });
 
-    expect(updater.checkForUpdatesAndNotify).toHaveBeenCalledOnce();
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce();
     expect(status).toEqual({ state: 'up-to-date' });
     expect(seen).toContainEqual({ state: 'checking' });
   });
@@ -133,6 +158,49 @@ describe('updates on Windows', () => {
     expect(logError).toHaveBeenCalled();
   });
 
+  it.each<[string, (emitter: EventEmitter) => void | Promise<void>]>([
+    ['finds nothing newer', (emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('update-not-available', { version: '1.1.0' });
+    }],
+    ['fails', (emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', new Error('offline'));
+    }],
+  ])('keeps a downloaded update ready to install when a later check %s', async (_case, laterCheck) => {
+    let check = 0;
+    const updater = fakeUpdater((emitter) => {
+      check++;
+      if (check === 1) {
+        emitter.emit('update-available', { version: '1.2.0' });
+        emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+        return;
+      }
+      return laterCheck(emitter);
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(seen).toEqual([]);
+  });
+
+  it('logs a failed check once when electron-updater both emits the error and rejects, as it does', async () => {
+    const failure = new Error('HttpError: 404 latest.yml');
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', failure);
+      return Promise.reject(failure);
+    });
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', updater, logError }));
+
+    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'HttpError: 404 latest.yml' });
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
   it('reports unavailable when unpackaged, and never calls electron-updater', async () => {
     const updater = fakeUpdater();
     const updates = createUpdates(deps({ platform: 'win32', isPackaged: false, updater }));
@@ -140,21 +208,46 @@ describe('updates on Windows', () => {
     expect(updates.status()).toEqual({ state: 'unavailable' });
     expect(await updates.check({ manual: true })).toEqual({ state: 'unavailable' });
     updates.install();
-    expect(updater.checkForUpdatesAndNotify).not.toHaveBeenCalled();
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
   });
 
-  it('installs by preparing to quit, then quitting and installing silently and running the app after', () => {
+  it('installs a downloaded update by preparing to quit, then quitting and installing silently and running the app after', async () => {
     const calls: string[] = [];
-    const updater = fakeUpdater();
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+    });
     updater.quitAndInstall.mockImplementation((isSilent?: boolean, isForceRunAfter?: boolean) =>
       calls.push(`quitAndInstall(${isSilent}, ${isForceRunAfter})`),
     );
     const updates = createUpdates(deps({ platform: 'win32', updater, prepareToQuit: () => calls.push('prepareToQuit') }));
+    await updates.check({ manual: false });
 
     updates.install();
 
     expect(calls).toEqual(['prepareToQuit', 'quitAndInstall(true, true)']);
+  });
+  it('downloads in the background and installs an ignored update when the app quits', () => {
+    const updater = fakeUpdater();
+
+    createUpdates(deps({ platform: 'win32', updater }));
+
+    expect(updater.autoDownload).toBe(true);
+    expect(updater.autoInstallOnAppQuit).toBe(true);
+  });
+
+  it('does not quit or install while no update has downloaded yet', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('update-available', { version: '1.2.0' });
+    });
+    const prepareToQuit = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', updater, prepareToQuit }));
+    await updates.check({ manual: false });
+
+    updates.install();
+
+    expect(prepareToQuit).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
   });
 });
 

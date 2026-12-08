@@ -76,13 +76,13 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 
 ### Tray interaction
 - Left-click on the tray icon opens/focuses the main window (macOS: any click opens the menu, as menu-bar apps do; the icon is a monochrome template image)
-- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Quit. On macOS a newer release adds a "Download BingWall x.y.z…" item that opens its release page
+- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Quit. Above Quit, an update the user can act on adds one item: on Windows, a downloaded update adds "Restart to update to BingWall x.y.z", which quits BingWall (rather than hiding it to the tray), installs the update silently and relaunches it; on macOS, a newer release adds "Download BingWall x.y.z…", which opens its release page
 
 ### Packaging & distribution
 - Built with Electron, packaged via `electron-builder` into a Windows NSIS installer and an ad-hoc-signed arm64 macOS DMG
 - No code signing for v1 (SmartScreen click-through accepted)
 - Published to a public GitHub repository named `BingWall`
-- Auto-update via `electron-updater`, polling the public GitHub Releases feed (Windows). macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu
+- Auto-update via `electron-updater`, polling the public GitHub Releases feed hourly (Windows). A newer version downloads in the background with no OS notification; the tray menu then offers Restart to update, which installs it silently (keeping the install folder) and relaunches BingWall. An update the user ignores installs when BingWall next quits. macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu
 - Releases are cut via a manually-triggered GitHub Actions `workflow_dispatch` workflow with a major/minor/patch dropdown input, which builds the Windows installer and the macOS DMG in parallel and, only if both succeed, bumps the version, tags, and publishes the release with both attached
 
 ## Open questions / risks

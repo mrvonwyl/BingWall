@@ -60,4 +60,16 @@ describe('buildTrayMenuTemplate', () => {
     expect(labels(template).slice(-3)).toEqual(['Download BingWall 1.2.0…', '---', 'Quit']);
     expect(menu.actions.installUpdate).toHaveBeenCalledTimes(1);
   });
+
+  it('offers a downloaded update before Quit, restarting to install it on click', () => {
+    const menu = input({ updateStatus: { state: 'ready-to-install', version: '1.2.0' } });
+
+    const template = buildTrayMenuTemplate(menu);
+    const item = template.find((entry) => entry.label === 'Restart to update to BingWall 1.2.0')!;
+    item.click?.({} as never, undefined, {} as never);
+
+    expect(labels(template).slice(-3)).toEqual(['Restart to update to BingWall 1.2.0', '---', 'Quit']);
+    expect(menu.actions.installUpdate).toHaveBeenCalledTimes(1);
+    expect(menu.actions.quit).not.toHaveBeenCalled();
+  });
 });
