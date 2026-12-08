@@ -18,10 +18,17 @@ export type UpdateStatus =
 
 // The part of electron-updater's autoUpdater that the updates module uses.
 export type UpdaterLike = {
+  autoDownload: boolean;
+  autoInstallOnAppQuit: boolean;
   on(event: 'checking-for-update', listener: () => void): unknown;
+  on(event: 'update-available', listener: (info: { version: string }) => void): unknown;
+  // Carries no version: the download belongs to the latest `update-available`.
+  on(event: 'download-progress', listener: () => void): unknown;
+  on(event: 'update-downloaded', listener: (info: { version: string }) => void): unknown;
   on(event: 'update-not-available', listener: () => void): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
-  checkForUpdatesAndNotify(): Promise<unknown>;
+  // Not the notify variant: BingWall shows the update itself, with no OS notification.
+  checkForUpdates(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 };
 

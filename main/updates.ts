@@ -19,19 +19,41 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     if (JSON.stringify(next) === JSON.stringify(status)) {
       return;
     }
+    // A downloaded update stays ready until it's installed: later checks only replace it with a newer download.
+    if (status.state === 'ready-to-install' && next.state !== 'ready-to-install') {
+      return;
+    }
     status = next;
     for (const listener of listeners) {
       listener(status);
     }
   }
 
+  // electron-updater emits a failed check's error and also rejects with it: report it once.
+  let lastReported: unknown;
+
   function reportFailure(error: unknown): void {
+    if (error === lastReported) {
+      return;
+    }
+    lastReported = error;
     logError('BingWall: update check failed', error);
     setStatus({ state: 'check-failed', reason: describeError(error) });
   }
 
   if (!isMac && isAvailable) {
+    // Download a newer version in the background, and install it on quit if the user never restarts to update.
+    updater.autoDownload = true;
+    updater.autoInstallOnAppQuit = true;
+    // The version `update-available` announced, which `download-progress` doesn't repeat.
+    let downloadingVersion = '';
     updater.on('checking-for-update', () => setStatus({ state: 'checking' }));
+    updater.on('update-available', ({ version }) => {
+      downloadingVersion = version;
+      setStatus({ state: 'downloading', version });
+    });
+    updater.on('download-progress', () => setStatus({ state: 'downloading', version: downloadingVersion }));
+    updater.on('update-downloaded', ({ version }) => setStatus({ state: 'ready-to-install', version }));
     updater.on('update-not-available', () => setStatus({ state: 'up-to-date' }));
     updater.on('error', reportFailure);
   }
@@ -53,8 +75,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       return status;
     }
     try {
-      // Still the notify variant: electron-updater downloads in the background and installs on quit.
-      await updater.checkForUpdatesAndNotify();
+      // Resolves once the check is done; a newer version then downloads in the background.
+      await updater.checkForUpdates();
     } catch (error) {
       reportFailure(error);
     }
@@ -68,7 +90,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       }
       return;
     }
-    if (!isAvailable) {
+    // quitAndInstall only works once electron-updater has downloaded the update.
+    if (status.state !== 'ready-to-install') {
       return;
     }
     // Through the same quitting path as the tray's Quit, so the window closes instead of hiding to the tray.
