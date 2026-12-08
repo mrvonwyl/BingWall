@@ -1,5 +1,8 @@
 import type { UpdateStatus } from "./index.models.js";
 
+// A status with an update to act on: the notice and the settings section offer it alike.
+export type UpdateOffer = Extract<UpdateStatus, { state: "ready-to-install" | "download-available" }>;
+
 export type UpdateNoticeInput = {
   status: UpdateStatus;
   // The version whose notice was dismissed since the app started, if any.

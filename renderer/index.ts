@@ -610,6 +610,17 @@ function showUpdateStatus(status: UpdateStatus): void {
   renderUpdatesSection();
 }
 
+// Asks main for something that carries the update status, and shows that status unless main pushed
+// a newer one while the request was under way.
+async function requestUpdateStatus<T>(request: () => Promise<T>, statusOf: (reply: T) => UpdateStatus): Promise<T> {
+  const pushesBefore = updateStatusPushes;
+  const reply = await request();
+  if (updateStatusPushes === pushesBefore) {
+    showUpdateStatus(statusOf(reply));
+  }
+  return reply;
+}
+
 async function renderUpdates(): Promise<void> {
   // Subscribed before the first read, so no change is missed. A change pushed while a read or a
   // check is under way is newer than its reply, which is then ignored.
@@ -624,14 +635,8 @@ async function renderUpdates(): Promise<void> {
     });
   }
   byId("updates-check-button").addEventListener("click", () => {
-    void (async () => {
-      const pushesBefore = updateStatusPushes;
-      // A manual check: its failure is shown, unlike a background one's. Main pushes each step.
-      const status = await window.bingwall.checkForUpdates();
-      if (updateStatusPushes === pushesBefore) {
-        showUpdateStatus(status);
-      }
-    })();
+    // A manual check: its failure is shown, unlike a background one's. Main pushes each step.
+    void requestUpdateStatus(() => window.bingwall.checkForUpdates(), (status) => status);
   });
   byId("update-notice-dismiss").addEventListener("click", () => {
     const notice = updateNotice({ status: updateStatus, dismissedVersion: dismissedUpdateVersion });
@@ -641,12 +646,8 @@ async function renderUpdates(): Promise<void> {
     renderUpdateNotice();
   });
 
-  const pushesBefore = updateStatusPushes;
-  const { appVersion, status } = await window.bingwall.getUpdateInfo();
+  const { appVersion } = await requestUpdateStatus(() => window.bingwall.getUpdateInfo(), (info) => info.status);
   byId("app-version").textContent = `Version ${appVersion}`;
-  if (updateStatusPushes === pushesBefore) {
-    showUpdateStatus(status);
-  }
 }
 
 async function render(): Promise<void> {

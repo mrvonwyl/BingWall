@@ -43,4 +43,6 @@ You have to do this again after each update. The Mac build doesn't auto-update: 
 
 The Windows build updates itself. BingWall checks for a new version every hour and downloads it in the background, without a notification. Once it's downloaded, the tray menu offers **Restart to update to BingWall x.y.z**, and a notice at the top of the main window offers **Restart to update**: click either and BingWall installs the update silently, keeping your install folder, and reopens on the new version with your settings and history. If you ignore it, the update installs the next time you quit BingWall.
 
-On both OSes, the **Updates** section of the settings pane shows which version you're running and its update status, and **Check for updates** checks right away instead of waiting for the hourly check.
+## Updates
+
+The settings pane's **Updates** section shows which version you're running and its update status. **Check for updates** checks right away instead of waiting for the hourly check.

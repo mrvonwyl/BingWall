@@ -1,33 +1,32 @@
-import type { UpdateNotice, UpdateNoticeInput, UpdatesSection } from "./updateNotice.models.js";
+import type { UpdateNotice, UpdateNoticeInput, UpdateOffer, UpdatesSection } from "./updateNotice.models.js";
 
 // The notice for an update that can be acted on, unless it was dismissed: dismissing hides it for that
-// version until the app restarts, and only a newer version than the dismissed one brings it back.
+// version until the app restarts. Releases only move forward, so any other version brings it back.
 export function updateNotice({ status, dismissedVersion }: UpdateNoticeInput): UpdateNotice | null {
-  const notice = noticeFor(status);
-  if (!notice || (dismissedVersion !== null && !isNewer(notice.version, dismissedVersion))) {
+  if (status.state !== "ready-to-install" && status.state !== "download-available") {
     return null;
   }
-  return notice;
+  const notice = noticeFor(status);
+  return notice.version === dismissedVersion ? null : notice;
 }
 
-function noticeFor(status: UpdateNoticeInput["status"]): UpdateNotice | null {
-  if (status.state === "ready-to-install") {
-    return {
-      version: status.version,
-      message: `BingWall ${status.version} is ready.`,
-      actionLabel: "Restart to update",
-      hint: null,
-    };
+function noticeFor(offer: UpdateOffer): UpdateNotice {
+  switch (offer.state) {
+    case "ready-to-install":
+      return {
+        version: offer.version,
+        message: `BingWall ${offer.version} is ready.`,
+        actionLabel: "Restart to update",
+        hint: null,
+      };
+    case "download-available":
+      return {
+        version: offer.version,
+        message: `BingWall ${offer.version} is available.`,
+        actionLabel: "Download",
+        hint: "Install the new .dmg yourself. macOS asks you to confirm opening BingWall again.",
+      };
   }
-  if (status.state === "download-available") {
-    return {
-      version: status.version,
-      message: `BingWall ${status.version} is available.`,
-      actionLabel: "Download",
-      hint: "Install the new .dmg yourself. macOS asks you to confirm opening BingWall again.",
-    };
-  }
-  return null;
 }
 
 // The settings pane's Updates section for an update status.
@@ -42,7 +41,7 @@ export function updatesSection(status: UpdateNoticeInput["status"]): UpdatesSect
     case "ready-to-install":
     case "download-available": {
       // Worded like the notice, which the section keeps offering after the notice is dismissed.
-      const { message, actionLabel } = noticeFor(status)!;
+      const { message, actionLabel } = noticeFor(status);
       return { message, actionLabel, canCheck: true };
     }
     case "check-failed":
@@ -62,16 +61,3 @@ const NOT_CHECKED_YET: UpdatesSection = {
   actionLabel: null,
   canCheck: true,
 };
-
-// Compares "x.y.z" versions part by part, as numbers.
-function isNewer(candidate: string, than: string): boolean {
-  const a = candidate.split(".").map(Number);
-  const b = than.split(".").map(Number);
-  for (let part = 0; part < Math.max(a.length, b.length); part++) {
-    const difference = (a[part] ?? 0) - (b[part] ?? 0);
-    if (difference !== 0) {
-      return difference > 0;
-    }
-  }
-  return false;
-}

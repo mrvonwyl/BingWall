@@ -56,7 +56,7 @@ describe("updateNotice", () => {
     ).toBeNull();
   });
 
-  it("comes back for a newer version than the dismissed one", () => {
+  it("comes back for any other version than the dismissed one", () => {
     expect(
       updateNotice({ status: { state: "ready-to-install", version: "1.3.0" }, dismissedVersion: "1.2.9" }),
     ).toMatchObject({ version: "1.3.0", message: "BingWall 1.3.0 is ready." });
@@ -66,16 +66,15 @@ describe("updateNotice", () => {
         dismissedVersion: "1.9.0",
       }),
     ).toMatchObject({ version: "1.10.0", message: "BingWall 1.10.0 is available." });
-  });
-
-  it("stays hidden for a version older than the dismissed one", () => {
+    // Releases only move forward, so a different version is the newer one: no comparing needed.
     expect(
       updateNotice({
         status: { state: "download-available", version: "1.3.0", url: "https://example.test/v1.3.0" },
         dismissedVersion: "1.10.0",
       }),
-    ).toBeNull();
+    ).toMatchObject({ version: "1.3.0" });
   });
+
 });
 
 describe("updatesSection", () => {

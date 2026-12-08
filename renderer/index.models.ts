@@ -60,7 +60,7 @@ export type UpdateStatus =
   | { state: 'ready-to-install'; version: string }
   // macOS: a newer release can be downloaded from its release page.
   | { state: 'download-available'; version: string; url: string }
-  // `manual`: a check the user started failed. Background failures stay silent.
+  // `manual`: a check the user started (or joined) failed. Background failures stay silent.
   | { state: 'check-failed'; reason: string; manual: boolean }
   // An unpackaged (dev) run: nothing is checked or installed.
   | { state: 'unavailable' };
