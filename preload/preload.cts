@@ -19,6 +19,12 @@ const api: BingWallAPI = {
   chooseDataFolder: () => ipcRenderer.invoke('choose-data-folder'),
   relocateDataFolder: (newFolder) => ipcRenderer.invoke('relocate-data-folder', newFolder),
   downloadWallpaper: (date) => ipcRenderer.invoke('download-wallpaper', date),
+  getUpdateInfo: () => ipcRenderer.invoke('get-update-info'),
+  checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  onUpdateStatus: (callback) => {
+    ipcRenderer.on('update-status', (_event, status) => callback(status));
+  },
+  installUpdate: () => ipcRenderer.invoke('install-update'),
   platform: process.platform,
 };
 

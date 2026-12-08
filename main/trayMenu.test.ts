@@ -1,19 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildTrayMenuTemplate } from './trayMenu.js';
 import type { TrayMenuActions, TrayMenuInput } from './trayMenu.models.js';
+import type { UpdateStatus } from './updates.models.js';
 
 function actions(): TrayMenuActions {
   return {
     open: vi.fn(),
     refresh: vi.fn(),
     openFolder: vi.fn(),
-    downloadUpdate: vi.fn(),
+    installUpdate: vi.fn(),
     quit: vi.fn(),
   };
 }
 
 function input(overrides: Partial<TrayMenuInput> = {}): TrayMenuInput {
-  return { availableUpdate: null, actions: actions(), ...overrides };
+  return { updateStatus: { state: 'idle' }, actions: actions(), ...overrides };
 }
 
 const labels = (template: ReturnType<typeof buildTrayMenuTemplate>) =>
@@ -30,8 +31,15 @@ describe('buildTrayMenuTemplate', () => {
     expect(menu.actions.open).toHaveBeenCalledTimes(1);
   });
 
-  it('lists the existing items after it, with no update item when none is known', () => {
-    expect(labels(buildTrayMenuTemplate(input()))).toEqual([
+  it.each<[string, UpdateStatus]>([
+    ['idle', { state: 'idle' }],
+    ['checking', { state: 'checking' }],
+    ['up-to-date', { state: 'up-to-date' }],
+    ['downloading', { state: 'downloading', version: '1.2.0' }],
+    ['check-failed', { state: 'check-failed', reason: 'offline', manual: true }],
+    ['unavailable', { state: 'unavailable' }],
+  ])('lists the existing items after it, with no update item when the update status is %s', (_case, updateStatus) => {
+    expect(labels(buildTrayMenuTemplate(input({ updateStatus })))).toEqual([
       'Open BingWall',
       'Refresh now',
       'Open wallpaper folder',
@@ -40,14 +48,28 @@ describe('buildTrayMenuTemplate', () => {
     ]);
   });
 
-  it('offers a known update before Quit, opening its release page', () => {
-    const menu = input({ availableUpdate: { version: '1.2.0', url: 'https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0' } });
+  it('offers a release available for download before Quit, installing it (opening its release page) on click', () => {
+    const menu = input({
+      updateStatus: { state: 'download-available', version: '1.2.0', url: 'https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0' },
+    });
 
     const template = buildTrayMenuTemplate(menu);
     const item = template.find((entry) => entry.label === 'Download BingWall 1.2.0…')!;
     item.click?.({} as never, undefined, {} as never);
 
     expect(labels(template).slice(-3)).toEqual(['Download BingWall 1.2.0…', '---', 'Quit']);
-    expect(menu.actions.downloadUpdate).toHaveBeenCalledWith('https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0');
+    expect(menu.actions.installUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a downloaded update before Quit, restarting to install it on click', () => {
+    const menu = input({ updateStatus: { state: 'ready-to-install', version: '1.2.0' } });
+
+    const template = buildTrayMenuTemplate(menu);
+    const item = template.find((entry) => entry.label === 'Restart to update to BingWall 1.2.0')!;
+    item.click?.({} as never, undefined, {} as never);
+
+    expect(labels(template).slice(-3)).toEqual(['Restart to update to BingWall 1.2.0', '---', 'Quit']);
+    expect(menu.actions.installUpdate).toHaveBeenCalledTimes(1);
+    expect(menu.actions.quit).not.toHaveBeenCalled();
   });
 });

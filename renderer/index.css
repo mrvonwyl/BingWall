@@ -288,6 +288,55 @@ svg {
   color: #b6f0c0;
 }
 
+/* An update that can be acted on: Restart on Windows, Download on macOS. Above the other toasts,
+   and not a pill: the macOS hint adds a second line. */
+#update-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(60vw, 34rem);
+  padding: 0.55rem 0.55rem 0.55rem 1rem;
+  border-color: rgba(76, 194, 255, 0.5);
+  border-radius: 12px;
+}
+
+#update-notice[hidden] {
+  display: none;
+}
+
+#update-notice-text {
+  margin: 0;
+}
+
+#update-notice-hint {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+#update-notice-hint[hidden] {
+  display: none;
+}
+
+#update-notice-action {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+#update-notice-dismiss {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+#update-notice-dismiss svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
 /* ---------- History gallery (bottom) ---------- */
 
 #history {
@@ -581,6 +630,11 @@ select option {
   font-size: 0.78rem;
   color: var(--text-muted);
   word-break: break-all;
+  user-select: text;
+}
+
+#updates-status {
+  font-size: 0.85rem;
   user-select: text;
 }
 

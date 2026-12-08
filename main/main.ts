@@ -5,9 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ApplyFailedError, createApplierHost } from './applier/applierHost.js';
-import { checkForUpdates } from './autoUpdate.js';
 import { readBootstrapPointer, writeBootstrapPointer } from './bootstrap.js';
-import { findAvailableUpdate } from './releaseCheck.js';
 import { getCurrentWallpaper } from './currentWallpaper.js';
 import type { CurrentWallpaperResult } from './currentWallpaper.models.js';
 import { downloadWallpaper } from './download.js';
@@ -25,7 +23,7 @@ import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasO
 import { readState, writeState } from './state.js';
 import { deleteImage, getDefaultDataFolder, listImageFiles, readMetadata, relocateDataFolder, renameImage, saveImage, writeMetadata } from './storage.js';
 import { buildTrayMenuTemplate } from './trayMenu.js';
-import type { AvailableUpdate } from './releaseCheck.models.js';
+import { createUpdates } from './updates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..', '..');
@@ -54,8 +52,24 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 let dataFolder = getDefaultDataFolder();
-// macOS only: a newer release to offer in the menu-bar menu, since the unsigned app can't update itself.
-let availableUpdate: AvailableUpdate | null = null;
+
+// The update status for both OSes: electron-updater on Windows, the latest GitHub release on macOS.
+const updates = createUpdates({
+  platform: process.platform,
+  currentVersion: app.getVersion(),
+  isPackaged: app.isPackaged,
+  updater: autoUpdater,
+  fetchImpl: fetch,
+  openExternal: (url) => void shell.openExternal(url),
+  prepareToQuit,
+  logError: (message, error) => console.error(message, error),
+});
+
+// Quitting, unlike closing the window, really closes it instead of hiding it to the tray. Restart to update
+// goes through here too, so the installer can replace the app.
+function prepareToQuit(): void {
+  isQuitting = true;
+}
 
 function getDataFolder(): string {
   return dataFolder;
@@ -146,14 +160,14 @@ function hideDockIcon(): void {
 function buildTrayMenu(): Menu {
   return Menu.buildFromTemplate(
     buildTrayMenuTemplate({
-      availableUpdate,
+      updateStatus: updates.status(),
       actions: {
         open: showMainWindow,
         refresh: () => void safeRefreshWallpaper(),
         openFolder: () => void shell.openPath(getDataFolder()),
-        downloadUpdate: (url) => void shell.openExternal(url),
+        installUpdate: () => updates.install(),
         quit: () => {
-          isQuitting = true;
+          prepareToQuit();
           app.quit();
         },
       },
@@ -399,6 +413,23 @@ ipcMain.handle('relocate-data-folder', async (_event, newFolder: string) => {
   return dataFolder;
 });
 
+// Mirrors UpdateInfo in preload.models.cts and renderer/index.models.ts.
+ipcMain.handle('get-update-info', () => ({ appVersion: app.getVersion(), status: updates.status() }));
+
+// The settings pane's Check for updates: a manual check, so its failure is shown.
+ipcMain.handle('check-for-updates', () => updates.check({ manual: true }));
+
+ipcMain.handle('install-update', () => {
+  updates.install();
+});
+
+// Pushed to the window as it changes, so the notice and the settings pane follow it without a reopen.
+updates.onChange((status) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-status', status);
+  }
+});
+
 async function startApp(): Promise<void> {
   // Created first, so the app stays reachable from the tray even if startup fails further down.
   createTray();
@@ -433,12 +464,9 @@ async function startApp(): Promise<void> {
 
   if (isMac) {
     watchSpacesAndDisplays();
-    void checkForMacRelease();
-    setInterval(() => void checkForMacRelease(), UPDATE_CHECK_INTERVAL_MS);
-  } else {
-    void checkForUpdates(autoUpdater);
-    setInterval(() => void checkForUpdates(autoUpdater), UPDATE_CHECK_INTERVAL_MS);
   }
+  void updates.check({ manual: false });
+  setInterval(() => void updates.check({ manual: false }), UPDATE_CHECK_INTERVAL_MS);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -467,14 +495,6 @@ async function reapplyCurrentWallpaper(): Promise<void> {
   } catch (error) {
     console.error('BingWall: could not re-apply the wallpaper', error);
   }
-}
-
-async function checkForMacRelease(): Promise<void> {
-  availableUpdate = await findAvailableUpdate({
-    currentVersion: app.getVersion(),
-    fetchImpl: fetch,
-    logError: (message, error) => console.error(message, error),
-  });
 }
 
 // The app starts hidden in the tray, so a second launch would otherwise go unnoticed as a second tray icon.

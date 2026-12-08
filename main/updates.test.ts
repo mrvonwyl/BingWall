@@ -1,0 +1,398 @@
+import { EventEmitter } from 'node:events';
+import { describe, expect, it, vi } from 'vitest';
+import { createUpdates } from './updates.js';
+import type { UpdatesDeps } from './updates.models.js';
+
+const LATEST_URL = 'https://api.github.com/repos/mrvonwyl/BingWall/releases/latest';
+
+function fetchReturning(body: unknown, status = 200) {
+  return vi.fn(async (_url: string) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  }));
+}
+
+const release = (tag: string) => ({ tag_name: tag, html_url: `https://github.com/mrvonwyl/BingWall/releases/tag/${tag}` });
+
+// A stand-in for electron-updater's autoUpdater: an event emitter whose check emits scripted events.
+function fakeUpdater(script: (updater: EventEmitter) => void | Promise<void> = () => {}) {
+  const updater = Object.assign(new EventEmitter(), {
+    autoDownload: false,
+    autoInstallOnAppQuit: false,
+    checkForUpdates: vi.fn(async () => {
+      await script(updater);
+      return null;
+    }),
+    quitAndInstall: vi.fn(),
+  });
+  return updater;
+}
+
+function deps(overrides: Partial<UpdatesDeps> = {}): UpdatesDeps {
+  return {
+    platform: 'darwin',
+    currentVersion: '1.1.0',
+    isPackaged: true,
+    updater: fakeUpdater(),
+    fetchImpl: fetchReturning(release('v1.1.0')),
+    openExternal: vi.fn(),
+    prepareToQuit: vi.fn(),
+    logError: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe('updates on macOS', () => {
+  it('offers the latest GitHub release as a download when it is newer than the running app', async () => {
+    const fetchImpl = fetchReturning(release('v1.2.0'));
+    const updates = createUpdates(deps({ currentVersion: '1.1.0', fetchImpl }));
+
+    const status = await updates.check({ manual: false });
+
+    expect(fetchImpl).toHaveBeenCalledWith(LATEST_URL);
+    expect(status).toEqual({ state: 'download-available', version: '1.2.0', url: 'https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0' });
+    expect(updates.status()).toEqual(status);
+  });
+
+  it.each([
+    ['the same version', 'v1.10.0'],
+    ['an older version, compared numerically', 'v1.9.3'],
+    ['an older major version', 'v0.20.0'],
+  ])('is up to date when the latest release is %s', async (_case, tag) => {
+    const updates = createUpdates(deps({ currentVersion: '1.10.0', fetchImpl: fetchReturning(release(tag)) }));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'up-to-date' });
+  });
+
+  it('compares numerically, so 1.10.0 is newer than 1.9.0', async () => {
+    const updates = createUpdates(deps({ currentVersion: '1.9.0', fetchImpl: fetchReturning(release('v1.10.0')) }));
+
+    expect(await updates.check({ manual: false })).toMatchObject({ state: 'download-available', version: '1.10.0' });
+  });
+
+  it.each([
+    ['an HTTP error', fetchReturning({ message: 'rate limited' }, 403), 'HTTP 403'],
+    ['a tag that is not a version', fetchReturning(release('nightly')), 'unexpected release "nightly" for app version 1.1.0'],
+    ['a body without the fields', fetchReturning({}), 'unexpected release undefined for app version 1.1.0'],
+    ['a network failure', vi.fn(async () => Promise.reject(new Error('offline'))), 'offline'],
+  ])('logs and reports a failed check on %s, without throwing', async (_case, fetchImpl, reason) => {
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl, logError }));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason, manual: false });
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports unavailable when unpackaged, and never checks GitHub', async () => {
+    const fetchImpl = fetchReturning(release('v1.2.0'));
+    const openExternal = vi.fn();
+    const updates = createUpdates(deps({ isPackaged: false, fetchImpl, openExternal }));
+
+    expect(updates.status()).toEqual({ state: 'unavailable' });
+    expect(await updates.check({ manual: true })).toEqual({ state: 'unavailable' });
+    updates.install();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('installs by opening the release page, never calling electron-updater', async () => {
+    const updater = fakeUpdater();
+    const openExternal = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(release('v1.2.0')), updater, openExternal }));
+    await updates.check({ manual: true });
+
+    updates.install();
+
+    expect(openExternal).toHaveBeenCalledWith('https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0');
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  // Each call to the returned fetch answers with the next tag, or fails on null.
+  function fetchSequence(...tags: (string | null)[]) {
+    return vi.fn(async (_url: string) => {
+      const tag = tags.shift();
+      if (!tag) {
+        throw new Error('offline');
+      }
+      return { ok: true, status: 200, json: async () => release(tag), arrayBuffer: async () => new ArrayBuffer(0) };
+    });
+  }
+
+  const offer = (tag: string) => ({ state: 'download-available', version: tag.slice(1), url: release(tag).html_url });
+
+  it('keeps offering a download through a failed background check, without showing checking or the failure', async () => {
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', null), logError }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual(offer('v1.2.0'));
+    expect(seen).toEqual([]);
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the same release again', 'v1.2.0', []],
+    ['a newer release', 'v1.3.0', [offer('v1.3.0')]],
+    ['no newer release', 'v1.1.0', [{ state: 'up-to-date' }]],
+  ])('replaces an offered download only with the result of a background check that finds %s', async (_case, tag, changes) => {
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', tag) }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    await updates.check({ manual: false });
+
+    expect(seen).toEqual(changes);
+  });
+
+  it('shows a manual check and its failure over an offered download', async () => {
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', null) }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    await updates.check({ manual: true });
+
+    expect(seen).toEqual([{ state: 'checking' }, { state: 'check-failed', reason: 'offline', manual: true }]);
+  });
+
+  it('opens the latest offered release page even after a manual check has replaced the offer', async () => {
+    const openExternal = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchSequence('v1.2.0', null), openExternal }));
+    await updates.check({ manual: false });
+    await updates.check({ manual: true });
+
+    updates.install();
+
+    expect(openExternal).toHaveBeenCalledWith(release('v1.2.0').html_url);
+  });
+});
+
+describe('updates on Windows', () => {
+  it('follows a newer version from available through downloading to ready to install', async () => {
+    let finishDownload!: () => void;
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('update-available', { version: '1.2.0' });
+      emitter.emit('download-progress', { percent: 40 });
+      finishDownload = () => emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'downloading', version: '1.2.0' });
+    finishDownload();
+
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce();
+    expect(seen).toEqual([
+      { state: 'checking' },
+      { state: 'downloading', version: '1.2.0' },
+      { state: 'ready-to-install', version: '1.2.0' },
+    ]);
+  });
+
+  it('checks through electron-updater and reports up to date when it finds nothing newer', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('update-not-available', { version: '1.1.0' });
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    const status = await updates.check({ manual: false });
+
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce();
+    expect(status).toEqual({ state: 'up-to-date' });
+    expect(seen).toContainEqual({ state: 'checking' });
+  });
+
+  it('reports a failed check with the reason from an error event', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason: 'net::ERR_INTERNET_DISCONNECTED', manual: false });
+  });
+
+  it('shows the failure of a manual check that electron-updater reports through an error event', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+
+    expect(await updates.check({ manual: true })).toEqual({ state: 'check-failed', reason: 'net::ERR_INTERNET_DISCONNECTED', manual: true });
+  });
+
+  it('logs and reports a failed check when the updater rejects (e.g. offline or no release), without throwing', async () => {
+    const updater = fakeUpdater(() => Promise.reject(new Error('network error')));
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', updater, logError }));
+
+    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'network error', manual: false });
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it.each<[string, (emitter: EventEmitter) => void | Promise<void>]>([
+    ['finds nothing newer', (emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('update-not-available', { version: '1.1.0' });
+    }],
+    ['fails', (emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', new Error('offline'));
+    }],
+  ])('keeps a downloaded update ready to install when a later check %s', async (_case, laterCheck) => {
+    let check = 0;
+    const updater = fakeUpdater((emitter) => {
+      check++;
+      if (check === 1) {
+        emitter.emit('update-available', { version: '1.2.0' });
+        emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+        return;
+      }
+      return laterCheck(emitter);
+    });
+    const updates = createUpdates(deps({ platform: 'win32', updater }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(seen).toEqual([]);
+  });
+
+  it('logs a failed check once when electron-updater both emits the error and rejects, as it does', async () => {
+    const failure = new Error('HttpError: 404 latest.yml');
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('checking-for-update');
+      emitter.emit('error', failure);
+      return Promise.reject(failure);
+    });
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', updater, logError }));
+
+    await expect(updates.check({ manual: false })).resolves.toEqual({ state: 'check-failed', reason: 'HttpError: 404 latest.yml', manual: false });
+    expect(logError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports unavailable when unpackaged, and never calls electron-updater', async () => {
+    const updater = fakeUpdater();
+    const updates = createUpdates(deps({ platform: 'win32', isPackaged: false, updater }));
+
+    expect(updates.status()).toEqual({ state: 'unavailable' });
+    expect(await updates.check({ manual: true })).toEqual({ state: 'unavailable' });
+    updates.install();
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('installs a downloaded update by preparing to quit, then quitting and installing silently and running the app after', async () => {
+    const calls: string[] = [];
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+    });
+    updater.quitAndInstall.mockImplementation((isSilent?: boolean, isForceRunAfter?: boolean) =>
+      calls.push(`quitAndInstall(${isSilent}, ${isForceRunAfter})`),
+    );
+    const updates = createUpdates(deps({ platform: 'win32', updater, prepareToQuit: () => calls.push('prepareToQuit') }));
+    await updates.check({ manual: false });
+
+    updates.install();
+
+    expect(calls).toEqual(['prepareToQuit', 'quitAndInstall(true, true)']);
+  });
+  it('downloads in the background and installs an ignored update when the app quits', () => {
+    const updater = fakeUpdater();
+
+    createUpdates(deps({ platform: 'win32', updater }));
+
+    expect(updater.autoDownload).toBe(true);
+    expect(updater.autoInstallOnAppQuit).toBe(true);
+  });
+
+  it('does not quit or install while no update has downloaded yet', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('update-available', { version: '1.2.0' });
+    });
+    const prepareToQuit = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', updater, prepareToQuit }));
+    await updates.check({ manual: false });
+
+    updates.install();
+
+    expect(prepareToQuit).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('updates on either OS', () => {
+  it('tells subscribers about each change, until they unsubscribe', async () => {
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(release('v1.2.0')) }));
+    const seen: unknown[] = [];
+    const unsubscribe = updates.onChange((status) => seen.push(status));
+
+    await updates.check({ manual: false });
+    unsubscribe();
+    await updates.check({ manual: false });
+
+    expect(updates.status()).toEqual({ state: 'download-available', version: '1.2.0', url: 'https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0' });
+    expect(seen).toEqual([{ state: 'checking' }, updates.status()]);
+  });
+
+  it('lets a check started during a running check wait for that one instead of starting a second', async () => {
+    let answer!: () => void;
+    const fetchImpl = vi.fn(
+      (_url: string) =>
+        new Promise<Awaited<ReturnType<UpdatesDeps['fetchImpl']>>>((resolve) => {
+          answer = () => resolve({ ok: true, status: 200, json: async () => release('v1.2.0'), arrayBuffer: async () => new ArrayBuffer(0) });
+        }),
+    );
+    const updates = createUpdates(deps({ fetchImpl }));
+
+    const background = updates.check({ manual: false });
+    const manual = updates.check({ manual: true });
+    answer();
+
+    expect(await manual).toMatchObject({ state: 'download-available', version: '1.2.0' });
+    expect(await background).toEqual(await manual);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['macOS', deps({ fetchImpl: vi.fn(async () => Promise.reject(new Error('offline'))) })],
+    ['Windows', deps({ platform: 'win32', updater: fakeUpdater(() => Promise.reject(new Error('offline'))) })],
+  ])('on %s, marks a failed check as manual only when the user started it', async (_os, osDeps) => {
+    const updates = createUpdates(osDeps);
+
+    expect(await updates.check({ manual: true })).toEqual({ state: 'check-failed', reason: 'offline', manual: true });
+    expect(await updates.check({ manual: false })).toEqual({ state: 'check-failed', reason: 'offline', manual: false });
+  });
+
+  it('shows the failure of a background check that a manual check waited for', async () => {
+    let fail!: () => void;
+    const fetchImpl = vi.fn(
+      (_url: string) =>
+        new Promise<Awaited<ReturnType<UpdatesDeps['fetchImpl']>>>((_resolve, reject) => {
+          fail = () => reject(new Error('offline'));
+        }),
+    );
+    const updates = createUpdates(deps({ fetchImpl }));
+
+    const background = updates.check({ manual: false });
+    const manual = updates.check({ manual: true });
+    fail();
+
+    expect(await manual).toEqual({ state: 'check-failed', reason: 'offline', manual: true });
+    expect(await background).toEqual(await manual);
+  });
+});

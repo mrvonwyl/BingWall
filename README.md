@@ -33,7 +33,7 @@ If macOS says **"BingWall" Not Opened** ("Apple could not verify “BingWall” 
 
 Why: the Mac build has no Apple Developer ID signature and isn't notarized; it's only ad-hoc signed. macOS blocks apps like that when they're downloaded from the internet.
 
-You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall offers it in its menu bar menu, and you download and install the new `.dmg` yourself.
+You have to do this again after each update. The Mac build doesn't auto-update: when a new version is out, BingWall says so in a notice at the top of its main window and offers it in its menu bar menu. Both open the release page, where you download and install the new `.dmg` yourself.
 
 ### Windows
 
@@ -41,4 +41,8 @@ You have to do this again after each update. The Mac build doesn't auto-update: 
 2. If SmartScreen shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
 3. Follow the installer.
 
-The Windows build updates itself automatically.
+The Windows build updates itself. BingWall checks for a new version every hour and downloads it in the background, without a notification. Once it's downloaded, the tray menu offers **Restart to update to BingWall x.y.z**, and a notice at the top of the main window offers **Restart to update**: click either and BingWall installs the update silently, keeping your install folder, and reopens on the new version with your settings and history. If you ignore it, the update installs the next time you quit BingWall.
+
+## Updates
+
+The settings pane's **Updates** section shows which version you're running and its update status. **Check for updates** checks right away instead of waiting for the hourly check.

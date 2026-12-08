@@ -67,6 +67,28 @@
     </div>
 
     <div id="toasts">
+      <div id="update-notice" class="toast" role="status" hidden>
+        <p id="update-notice-text">
+          <span id="update-notice-message"></span>
+          <span id="update-notice-hint" hidden></span>
+        </p>
+        <button
+          type="button"
+          id="update-notice-action"
+          class="text-button"
+        ></button>
+        <button
+          type="button"
+          id="update-notice-dismiss"
+          class="icon-button"
+          title="Dismiss"
+          aria-label="Dismiss"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
       <div id="error-banner" class="toast" role="alert" hidden></div>
       <div id="success-banner" class="toast" role="status" hidden></div>
     </div>
@@ -232,6 +254,23 @@
           >
             Change…
           </button>
+        </div>
+      </section>
+
+      <section class="setting" id="updates-setting">
+        <span class="setting-label">Updates</span>
+        <span id="app-version" class="setting-hint"></span>
+        <span id="updates-status" role="status"></span>
+        <div class="button-row">
+          <button type="button" id="updates-check-button" class="text-button">
+            Check for updates
+          </button>
+          <button
+            type="button"
+            id="updates-action-button"
+            class="text-button"
+            hidden
+          ></button>
         </div>
       </section>
 

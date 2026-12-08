@@ -70,19 +70,21 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - On auto-launch (login), the main window starts hidden; on manual launch (double-click), it opens visibly
 - Background check runs every 60 minutes and on wake/unlock; failures are retried silently on the next interval with no notifications
 - A manual "Refresh" action in the main window triggers an immediate check and displays an error banner (with reason) if it fails
+- An update that can be acted on shows as a dismissible notice at the top of the main window, alongside the tray / menu-bar item: "BingWall x.y.z is ready. Restart to update" on Windows, "BingWall x.y.z is available. Download" on macOS, which opens the release page and adds that the new `.dmg` is installed by hand. Dismissing hides it for that version until BingWall restarts; a newer version brings it back
+- The settings pane's Updates section shows the running version and the update status in words, keeps offering Restart to update / Download after the notice is dismissed, and has a "Check for updates" button that checks now. Only a manual check's failure is shown, with its reason; failed hourly checks stay silent and retry. Unpackaged (development) runs never check and say updates aren't available in development
 
 ### Export
 - A "Download" action in the main window copies the currently displayed image into the user's Downloads folder, named `YYYY-MM-DD_Location.jpg` (e.g. `2026-12-02_Die Altstadt von Valletta, Malta.jpg`)
 
 ### Tray interaction
 - Left-click on the tray icon opens/focuses the main window (macOS: any click opens the menu, as menu-bar apps do; the icon is a monochrome template image)
-- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Quit. On macOS a newer release adds a "Download BingWall x.y.z…" item that opens its release page
+- Right-click opens a context menu: Open BingWall, Refresh now, Open wallpaper folder, Quit. Above Quit, an update the user can act on adds one item: on Windows, a downloaded update adds "Restart to update to BingWall x.y.z", which quits BingWall (rather than hiding it to the tray), installs the update silently and relaunches it; on macOS, a newer release adds "Download BingWall x.y.z…", which opens its release page
 
 ### Packaging & distribution
 - Built with Electron, packaged via `electron-builder` into a Windows NSIS installer and an ad-hoc-signed arm64 macOS DMG
 - No code signing for v1 (SmartScreen click-through accepted)
 - Published to a public GitHub repository named `BingWall`
-- Auto-update via `electron-updater`, polling the public GitHub Releases feed (Windows). macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu
+- Auto-update via `electron-updater`, polling the public GitHub Releases feed hourly (Windows). A newer version downloads in the background with no OS notification; the tray menu and a main-window notice then offer Restart to update, which installs it silently (keeping the install folder) and relaunches BingWall. An update the user ignores installs when BingWall next quits. macOS can't auto-update an app without a Developer ID, so it checks the latest GitHub release hourly and offers it in the menu-bar menu and a main-window notice
 - Releases are cut via a manually-triggered GitHub Actions `workflow_dispatch` workflow with a major/minor/patch dropdown input, which builds the Windows installer and the macOS DMG in parallel and, only if both succeed, bumps the version, tags, and publishes the release with both attached
 
 ## Open questions / risks

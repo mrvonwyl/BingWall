@@ -2,12 +2,14 @@ import "./index.models.js";
 import { stripOffset, thumbnailsToLoad } from "./gallery.js";
 import { needsTrimConfirmation } from "./keepAllWallpapers.js";
 import { creditQuery, searchUrl } from "./search.js";
+import { updateNotice, updatesSection } from "./updateNotice.js";
 import type {
   HistoryItemPayload,
   RefreshResultPayload,
   SearchEngine,
   Settings,
   StoredImageMetadata,
+  UpdateStatus,
 } from "./index.models.js";
 
 // Seven thumbnails fill the viewport (see .history-thumbnail in index.css). The selection
@@ -25,6 +27,12 @@ let settingsRequestId = 0;
 let searchEngine: SearchEngine = "google";
 // The OS regional format locale, loaded before anything is rendered.
 let systemLocale: string;
+// The update status as main last reported it, and the version whose notice was dismissed. The
+// dismissal is kept in memory only, so the notice comes back when BingWall restarts.
+let updateStatus: UpdateStatus = { state: "idle" };
+let dismissedUpdateVersion: string | null = null;
+// Counts the statuses main pushed, so an older reply can tell it was overtaken by a push.
+let updateStatusPushes = 0;
 
 function byId<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -573,6 +581,75 @@ async function renderDataFolder(): Promise<void> {
   });
 }
 
+function renderUpdateNotice(): void {
+  const notice = updateNotice({ status: updateStatus, dismissedVersion: dismissedUpdateVersion });
+  byId("update-notice").hidden = !notice;
+  if (!notice) {
+    return;
+  }
+  byId("update-notice-message").textContent = notice.message;
+  const hint = byId("update-notice-hint");
+  hint.textContent = notice.hint ?? "";
+  hint.hidden = notice.hint === null;
+  byId("update-notice-action").textContent = notice.actionLabel;
+}
+
+// The settings pane's Updates section, which keeps offering the action after the notice is dismissed.
+function renderUpdatesSection(): void {
+  const section = updatesSection(updateStatus);
+  byId("updates-status").textContent = section.message;
+  byId<HTMLButtonElement>("updates-check-button").disabled = !section.canCheck;
+  const action = byId<HTMLButtonElement>("updates-action-button");
+  action.textContent = section.actionLabel ?? "";
+  action.hidden = section.actionLabel === null;
+}
+
+function showUpdateStatus(status: UpdateStatus): void {
+  updateStatus = status;
+  renderUpdateNotice();
+  renderUpdatesSection();
+}
+
+// Asks main for something that carries the update status, and shows that status unless main pushed
+// a newer one while the request was under way.
+async function requestUpdateStatus<T>(request: () => Promise<T>, statusOf: (reply: T) => UpdateStatus): Promise<T> {
+  const pushesBefore = updateStatusPushes;
+  const reply = await request();
+  if (updateStatusPushes === pushesBefore) {
+    showUpdateStatus(statusOf(reply));
+  }
+  return reply;
+}
+
+async function renderUpdates(): Promise<void> {
+  // Subscribed before the first read, so no change is missed. A change pushed while a read or a
+  // check is under way is newer than its reply, which is then ignored.
+  window.bingwall.onUpdateStatus((status) => {
+    updateStatusPushes++;
+    showUpdateStatus(status);
+  });
+
+  for (const id of ["update-notice-action", "updates-action-button"]) {
+    byId(id).addEventListener("click", () => {
+      void window.bingwall.installUpdate();
+    });
+  }
+  byId("updates-check-button").addEventListener("click", () => {
+    // A manual check: its failure is shown, unlike a background one's. Main pushes each step.
+    void requestUpdateStatus(() => window.bingwall.checkForUpdates(), (status) => status);
+  });
+  byId("update-notice-dismiss").addEventListener("click", () => {
+    const notice = updateNotice({ status: updateStatus, dismissedVersion: dismissedUpdateVersion });
+    if (notice) {
+      dismissedUpdateVersion = notice.version;
+    }
+    renderUpdateNotice();
+  });
+
+  const { appVersion } = await requestUpdateStatus(() => window.bingwall.getUpdateInfo(), (info) => info.status);
+  byId("app-version").textContent = `Version ${appVersion}`;
+}
+
 async function render(): Promise<void> {
   const [current, locale] = await Promise.all([
     window.bingwall.getCurrentWallpaper(),
@@ -587,6 +664,7 @@ async function render(): Promise<void> {
 
   renderGalleryControls();
   renderSettingsPane();
+  await renderUpdates();
   // The only known limitation is Windows' accent colour, so the section is Windows-only.
   document.getElementById("known-limitations")!.hidden = window.bingwall.platform !== "win32";
   await loadHistory(current?.metadata.date);
