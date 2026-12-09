@@ -53,7 +53,7 @@ function fakeSwapper({ canReplace = true, autoFinish = true } = {}) {
         }
       });
     }),
-    swapOnExit: vi.fn(({ relaunch }: { relaunch: boolean }) => {
+    swapOnExit: vi.fn(async ({ relaunch }: { relaunch: boolean }) => {
       calls.push(`swapOnExit(relaunch: ${relaunch})`);
     }),
   };
@@ -556,7 +556,9 @@ describe('updates on macOS that replace the app', () => {
   it('restarts to update by starting a swap that reopens the app, then quitting', async () => {
     const calls: string[] = [];
     const macAppSwapper = fakeSwapper();
-    macAppSwapper.swapOnExit.mockImplementation(({ relaunch }) => calls.push(`swapOnExit(relaunch: ${relaunch})`));
+    macAppSwapper.swapOnExit.mockImplementation(async ({ relaunch }) => {
+      calls.push(`swapOnExit(relaunch: ${relaunch})`);
+    });
     const updates = createUpdates(
       deps({
         fetchImpl: fetchReturning(releaseWithZip('v1.2.0')),
@@ -571,7 +573,45 @@ describe('updates on macOS that replace the app', () => {
     // Quitting tells the updates module too, which mustn't start a second swap.
     updates.appWillQuit();
 
-    expect(calls).toEqual(['swapOnExit(relaunch: true)', 'prepareToQuit', 'quit']);
+    await vi.waitFor(() => expect(calls).toEqual(['swapOnExit(relaunch: true)', 'prepareToQuit', 'quit']));
+  });
+
+  it('stays open and shows the failure when the swap helper cannot start, letting the user try again', async () => {
+    const macAppSwapper = fakeSwapper();
+    macAppSwapper.swapOnExit.mockRejectedValueOnce(new Error('spawn /bin/sh EACCES'));
+    const prepareToQuit = vi.fn();
+    const quit = vi.fn();
+    const logError = vi.fn();
+    const updates = createUpdates(
+      deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, prepareToQuit, quit, logError }),
+    );
+    await updates.check({ manual: false });
+
+    updates.install();
+
+    await vi.waitFor(() =>
+      expect(updates.status()).toEqual({ state: 'check-failed', reason: 'could not restart to update: spawn /bin/sh EACCES', manual: true }),
+    );
+    expect(prepareToQuit).not.toHaveBeenCalled();
+    expect(quit).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith('BingWall: could not start the update helper', expect.any(Error));
+
+    // The next check downloads the update again and offers it, and restarting then works.
+    expect(await updates.check({ manual: false })).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    updates.install();
+    await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
+  });
+
+  it('swaps nothing when BingWall quits because the Mac is shutting down or logging out', async () => {
+    const macAppSwapper = fakeSwapper();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper }));
+    await updates.check({ manual: false });
+
+    updates.systemWillShutDown();
+    updates.appWillQuit();
+
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+    expect(updates.status()).toEqual({ state: 'ready-to-install', version: '1.2.0' });
   });
 
   it('swaps in an ignored downloaded update, without reopening, when BingWall quits', async () => {

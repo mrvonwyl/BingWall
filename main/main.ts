@@ -70,7 +70,6 @@ const updates = createUpdates({
     helperScriptPath: path.join(projectRoot, 'main', 'swapMacApp.sh'),
     pid: process.pid,
     helperLogPath: path.join(getAppDataFolder(), 'update.log'),
-    logError: (message, error) => console.error(message, error),
   }),
   fetchImpl: fetch,
   openExternal: (url) => void shell.openExternal(url),
@@ -479,6 +478,9 @@ async function startApp(): Promise<void> {
   setInterval(() => void safeRefreshWallpaper(), BACKGROUND_REFRESH_INTERVAL_MS);
   powerMonitor.on('resume', () => void safeRefreshWallpaper());
   powerMonitor.on('unlock-screen', () => void safeRefreshWallpaper());
+  // macOS: emitted before the apps quit for a shutdown, restart or logout, so no swap starts that the
+  // shutdown could kill midway.
+  powerMonitor.on('shutdown', () => updates.systemWillShutDown());
 
   if (isMac) {
     watchSpacesAndDisplays();

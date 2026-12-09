@@ -15,6 +15,8 @@ set -eu
 
 REPO='mrvonwyl/BingWall'
 APP_NAME='BingWall'
+# Where BingWall stages a self-update (main/main.ts: stagingFolder). Its swap helper runs from there too.
+STAGING_FOLDER="$HOME/Library/Application Support/$APP_NAME/update"
 
 step() {
     printf '==> %s\n' "$1"
@@ -39,6 +41,27 @@ wait_for_exit() {
         sleep 1
         waited=$((waited + 1))
     done
+}
+
+# Waits up to $1 seconds for BingWall's self-update helper (main/swapMacApp.sh) to finish, so it and this
+# script never move the app at the same time. Succeeds once none is running.
+wait_for_swap_helper() {
+    waited=0
+    while pgrep -f 'swapMacApp\.sh' >/dev/null 2>&1; do
+        if [ "$waited" -ge "$1" ]; then
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Reopens the app that was there before, if this script quit it, then fails with $1.
+fail_and_reopen() {
+    if [ "$was_running" = 1 ] && [ -d "$dest" ]; then
+        open "$dest" </dev/null >/dev/null 2>&1 || true
+    fi
+    fail "$1"
 }
 
 quit_bingwall() {
@@ -73,6 +96,7 @@ main() {
         fail 'could not reach GitHub to find the latest release. Check your internet connection and try again.'
 
     tag=$(grep -o '"tag_name": *"[^"]*"' "$release_json" | sed 's/^"tag_name": *"\(.*\)"$/\1/' | head -n 1 || true)
+    # The Mac app's .zip, named as macZipName in main/updates.ts gives it (BingWall-<version>-arm64.zip).
     zip_url=$(grep -o '"browser_download_url": *"[^"]*/BingWall-[^"/]*-arm64\.zip"' "$release_json" |
         sed 's/^"browser_download_url": *"\(.*\)"$/\1/' | head -n 1 || true)
     if [ -z "$zip_url" ]; then
@@ -100,20 +124,41 @@ main() {
     fi
     dest="$install_dir/$APP_NAME.app"
 
+    was_running=0
+    if is_running; then
+        was_running=1
+    fi
+    # Drop any update BingWall has downloaded, so quitting it below doesn't start its own swap of an
+    # older version over this install.
+    rm -rf "$STAGING_FOLDER"
     quit_bingwall
+    # A swap started before that (e.g. Restart to update) finishes first; its own wait for BingWall to
+    # exit is at most a minute.
+    wait_for_swap_helper 90 ||
+        fail_and_reopen "BingWall's own updater is still running. Try again in a minute."
+    rm -rf "$STAGING_FOLDER"
+    # That swap may have reopened BingWall.
+    quit_bingwall
+
+    # An interrupted self-update can leave the app moved aside: put it back so a failure below can reopen it.
+    swap_old="$dest.swap-old"
+    if [ ! -e "$dest" ] && [ -d "$swap_old" ]; then
+        mv "$swap_old" "$dest" || true
+    fi
 
     step "Installing BingWall $tag into $install_dir"
     old_app="$install_dir/.$APP_NAME.app.old.$$"
     if [ -e "$dest" ]; then
-        mv "$dest" "$old_app" || fail "could not replace $dest. Check you can write to $install_dir."
+        mv "$dest" "$old_app" ||
+            fail_and_reopen "could not replace $dest. Check you can write to $install_dir."
     fi
     if ! mv "$new_app" "$dest"; then
         if [ -e "$old_app" ]; then
             mv "$old_app" "$dest" || true
         fi
-        fail "could not move $APP_NAME.app into $install_dir."
+        fail_and_reopen "could not move $APP_NAME.app into $install_dir."
     fi
-    rm -rf "$old_app"
+    rm -rf "$old_app" "$swap_old" "$dest.swap-new"
 
     # curl sets no quarantine flag; clear it anyway in case something else did.
     xattr -dr com.apple.quarantine "$dest" 2>/dev/null || true

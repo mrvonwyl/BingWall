@@ -14,8 +14,14 @@ export type MacAppSwapper = {
   // that version. On failure it removes the staged files and rejects.
   stage: (release: MacRelease) => Promise<void>;
   // Starts a detached helper that waits for BingWall to exit, then swaps the staged app in, reopening it
-  // when `relaunch`. Doesn't quit BingWall itself.
-  swapOnExit: (options: { relaunch: boolean }) => void;
+  // when `relaunch`. Doesn't quit BingWall itself. Resolves once the helper is running; rejects when it
+  // couldn't be started.
+  swapOnExit: (options: SwapOptions) => Promise<void>;
+};
+
+export type SwapOptions = {
+  // Reopen BingWall after the swap (Restart to update), or not (install on quit).
+  relaunch: boolean;
 };
 
 export type MacAppSwapperDeps = {
@@ -29,5 +35,4 @@ export type MacAppSwapperDeps = {
   pid: number;
   // Where the helper writes what it did, replaced on each swap.
   helperLogPath: string;
-  logError: (message: string, error?: unknown) => void;
 };

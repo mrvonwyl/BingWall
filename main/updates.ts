@@ -1,6 +1,6 @@
 import type { FetchImpl } from './bing.models.js';
 import type { MacRelease } from './macAppSwapper.models.js';
-import type { CheckOptions, LatestRelease, Updates, UpdatesDeps, UpdateStatus } from './updates.models.js';
+import type { CheckOptions, DownloadOptions, LatestRelease, UpdateOffer, Updates, UpdatesDeps, UpdateStatus } from './updates.models.js';
 
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/mrvonwyl/BingWall/releases/latest';
 const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -28,8 +28,10 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   let offeredRelease: MacRelease | null = null;
   // macOS: the running download and unpacking of offeredRelease, if any.
   let staging: Promise<void> | null = null;
-  // macOS: the swap helper has started, so quitting mustn't start a second one.
+  // macOS: the swap helper is starting or has started, so quitting mustn't start a second one.
   let swapStarted = false;
+  // macOS: the Mac is shutting down or logging out, which could kill a swap helper midway: no swap on quit.
+  let systemShuttingDown = false;
 
   function setStatus(next: UpdateStatus): void {
     if (JSON.stringify(next) === JSON.stringify(status)) {
@@ -40,9 +42,14 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       return;
     }
     // An offered update stays until a check succeeds: background checks show neither checking nor their failure over it.
-    if ((status.state === 'download-available' || status.state === 'update-available') && !runningIsManual && (next.state === 'checking' || next.state === 'check-failed')) {
+    if (isOffer(status) && !runningIsManual && (next.state === 'checking' || next.state === 'check-failed')) {
       return;
     }
+    publish(next);
+  }
+
+  // Sets the status without setStatus's guards, for the one failure that withdraws a downloaded update.
+  function publish(next: UpdateStatus): void {
     if (next.state === 'download-available') {
       offeredUrl = next.url;
     }
@@ -80,13 +87,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       setStatus({ state: autoUpdate || installWhenDownloaded ? 'downloading' : 'update-available', version });
     });
     updater.on('download-progress', () => setStatus({ state: 'downloading', version: downloadingVersion }));
-    updater.on('update-downloaded', ({ version }) => {
-      setStatus({ state: 'ready-to-install', version });
-      if (installWhenDownloaded) {
-        installWhenDownloaded = false;
-        restartToInstall();
-      }
-    });
+    updater.on('update-downloaded', ({ version }) => downloaded(version));
     updater.on('update-not-available', () => setStatus({ state: 'up-to-date' }));
     updater.on('error', reportFailure);
   }
@@ -149,23 +150,31 @@ export function createUpdates(deps: UpdatesDeps): Updates {
 
   // macOS: downloads and unpacks offeredRelease, then offers it ready to install. A failure is reported like
   // a failed check, and the next check tries again.
-  function stageOffered({ installAfter }: { installAfter: boolean }): Promise<void> {
+  function stageOffered({ installAfter }: DownloadOptions): Promise<void> {
     const release = offeredRelease!;
-    installWhenDownloaded = installAfter;
-    setStatus({ state: 'downloading', version: release.version });
+    startDownload(release.version, { installAfter });
     staging = macAppSwapper
       .stage(release)
-      .then(() => {
-        setStatus({ state: 'ready-to-install', version: release.version });
-        if (installWhenDownloaded) {
-          installWhenDownloaded = false;
-          restartToInstall();
-        }
-      }, reportFailure)
+      .then(() => downloaded(release.version), reportFailure)
       .finally(() => {
         staging = null;
       });
     return staging;
+  }
+
+  // Shows a download starting, and whether to restart into it once it has downloaded.
+  function startDownload(version: string, { installAfter }: DownloadOptions): void {
+    installWhenDownloaded = installAfter;
+    setStatus({ state: 'downloading', version });
+  }
+
+  // Offers a downloaded update, restarting into it right away if the user chose Update.
+  function downloaded(version: string): void {
+    setStatus({ state: 'ready-to-install', version });
+    if (installWhenDownloaded) {
+      installWhenDownloaded = false;
+      restartToInstall();
+    }
   }
 
   function install(): void {
@@ -190,9 +199,18 @@ export function createUpdates(deps: UpdatesDeps): Updates {
         return;
       }
       swapStarted = true;
-      macAppSwapper.swapOnExit({ relaunch: true });
-      prepareToQuit();
-      quit();
+      macAppSwapper.swapOnExit({ relaunch: true }).then(
+        () => {
+          prepareToQuit();
+          quit();
+        },
+        (error: unknown) => {
+          // Quitting now would leave BingWall closed and not updated. The next check downloads the update again.
+          swapStarted = false;
+          logError('BingWall: could not start the update helper', error);
+          publish({ state: 'check-failed', reason: `could not restart to update: ${describeError(error)}`, manual: true });
+        },
+      );
       return;
     }
     // Through the same quitting path as the tray's Quit, so the window closes instead of hiding to the tray.
@@ -202,16 +220,16 @@ export function createUpdates(deps: UpdatesDeps): Updates {
 
   // macOS: install a downloaded update on quit, as electron-updater's autoInstallOnAppQuit does on Windows.
   function appWillQuit(): void {
-    if (!isMac || swapStarted || !autoUpdate || status.state !== 'ready-to-install') {
+    if (!isMac || swapStarted || systemShuttingDown || !autoUpdate || status.state !== 'ready-to-install') {
       return;
     }
     swapStarted = true;
-    macAppSwapper.swapOnExit({ relaunch: false });
+    macAppSwapper.swapOnExit({ relaunch: false }).catch((error: unknown) => logError('BingWall: could not start the update helper', error));
   }
 
   // Downloads the update an `update-available` status offers. A failure is reported like a failed check,
   // and the next check offers the update again.
-  function downloadOffered({ installAfter }: { installAfter: boolean }): void {
+  function downloadOffered({ installAfter }: DownloadOptions): void {
     if (status.state !== 'update-available') {
       return;
     }
@@ -219,8 +237,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       void stageOffered({ installAfter });
       return;
     }
-    installWhenDownloaded = installAfter;
-    setStatus({ state: 'downloading', version: status.version });
+    startDownload(status.version, { installAfter });
     updater.downloadUpdate().catch(reportFailure);
   }
 
@@ -244,12 +261,26 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     check,
     install,
     appWillQuit,
+    systemWillShutDown: () => {
+      systemShuttingDown = true;
+    },
     setAutoUpdate,
     onChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
   };
+}
+
+// A status offering an update the user can act on: restart into it, update to it, or download it.
+export function isOffer(status: UpdateStatus): status is UpdateOffer {
+  return status.state === 'ready-to-install' || status.state === 'update-available' || status.state === 'download-available';
+}
+
+// The name of the Mac app's `.zip` in a release, as package.json's `build.mac.artifactName` makes it. The one
+// definition: install.sh and the Release workflow match the same name.
+export function macZipName(version: string): string {
+  return `BingWall-${version}-arm64.zip`;
 }
 
 // macOS: the latest GitHub release if it is newer than the running app, else null. Throws when GitHub can't
@@ -277,7 +308,7 @@ function findMacZip(assets: unknown, version: string): string | null {
   if (!Array.isArray(assets)) {
     return null;
   }
-  const name = `BingWall-${version}-arm64.zip`;
+  const name = macZipName(version);
   const asset = assets.find((candidate) => candidate?.name === name && typeof candidate.browser_download_url === 'string');
   return asset ? asset.browser_download_url : null;
 }

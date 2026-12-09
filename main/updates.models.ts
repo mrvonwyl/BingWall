@@ -22,6 +22,12 @@ export type UpdateStatus =
   // An unpackaged (dev) run: nothing is checked, and electron-updater is never called.
   | { state: 'unavailable' };
 
+// A status offering an update the user can act on (see isOffer).
+export type UpdateOffer = Extract<UpdateStatus, { state: 'ready-to-install' | 'update-available' | 'download-available' }>;
+
+// `installAfter`: the user chose Update, so restart into the update once it has downloaded.
+export type DownloadOptions = { installAfter: boolean };
+
 // The part of electron-updater's autoUpdater that the updates module uses.
 export type UpdaterLike = {
   autoDownload: boolean;
@@ -82,6 +88,9 @@ export type Updates = {
   // Called as BingWall quits. macOS: with Automatic updates on, swaps in a downloaded update without
   // reopening, as electron-updater's autoInstallOnAppQuit does on Windows.
   appWillQuit: () => void;
+  // macOS: the Mac is shutting down or logging out. A swap helper could be killed midway then, leaving no
+  // app, so quitting from here on swaps nothing; the update downloads again after the next start.
+  systemWillShutDown: () => void;
   // Follows the Automatic updates setting. Switching on downloads an offered update; switching off keeps
   // a downloaded one offered but no longer installs it on quit.
   setAutoUpdate: (enabled: boolean) => void;

@@ -5,7 +5,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import type { MacAppSwapper, MacAppSwapperDeps, MacRelease } from './macAppSwapper.models.js';
+import type { MacAppSwapper, MacAppSwapperDeps, MacRelease, SwapOptions } from './macAppSwapper.models.js';
 
 const execFileAsync = promisify(execFile);
 const APP_NAME = 'BingWall.app';
@@ -14,7 +14,7 @@ const DOWNLOAD_IDLE_TIMEOUT_MS = 60_000;
 
 // macOS: the file work of a self-update. Not unit-tested: check it by hand on a real Mac (see the spec).
 export function createMacAppSwapper(deps: MacAppSwapperDeps): MacAppSwapper {
-  const { appBundlePath, stagingFolder, helperScriptPath, pid, helperLogPath, logError } = deps;
+  const { appBundlePath, stagingFolder, helperScriptPath, pid, helperLogPath } = deps;
   const stagedApp = path.join(stagingFolder, APP_NAME);
   // The helper runs from the staging folder, not from inside the app it moves aside and removes.
   const stagedHelper = path.join(stagingFolder, path.basename(helperScriptPath));
@@ -62,25 +62,28 @@ export function createMacAppSwapper(deps: MacAppSwapperDeps): MacAppSwapper {
     }
   }
 
-  function swapOnExit({ relaunch }: { relaunch: boolean }): void {
-    let log: number | undefined;
-    try {
-      copyFileSync(helperScriptPath, stagedHelper);
-      log = openSync(helperLogPath, 'w');
-      const helper = spawn('/bin/sh', [stagedHelper, String(pid), appBundlePath, stagedApp, relaunch ? '1' : '0'], {
-        // Its own session, so it outlives BingWall.
-        detached: true,
-        stdio: ['ignore', log, log],
-      });
-      helper.on('error', (error) => logError('BingWall: could not start the update helper', error));
-      helper.unref();
-    } catch (error) {
-      logError('BingWall: could not start the update helper', error);
-    } finally {
-      if (log !== undefined) {
-        closeSync(log);
+  function swapOnExit({ relaunch }: SwapOptions): Promise<void> {
+    return new Promise((resolve, reject) => {
+      let log: number | undefined;
+      try {
+        copyFileSync(helperScriptPath, stagedHelper);
+        log = openSync(helperLogPath, 'w');
+        const helper = spawn('/bin/sh', [stagedHelper, String(pid), appBundlePath, stagedApp, relaunch ? '1' : '0'], {
+          // Its own session, so it outlives BingWall.
+          detached: true,
+          stdio: ['ignore', log, log],
+        });
+        helper.once('spawn', resolve);
+        helper.once('error', reject);
+        helper.unref();
+      } catch (error) {
+        reject(error);
+      } finally {
+        if (log !== undefined) {
+          closeSync(log);
+        }
       }
-    }
+    });
   }
 
   function removeStaging(): Promise<void> {
