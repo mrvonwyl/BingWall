@@ -10,6 +10,7 @@ on:
 
 permissions:
   actions: write
+  contents: read
 
 jobs:
   retry:
@@ -32,4 +33,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/retry-mac-runner/retryMacRunner.ts ${{ github.event.workflow_run.id }}
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/retry-mac-runner/retryMacRunner.ts ${{ github.event.workflow_run.id }} ${{ github.event.workflow_run.run_attempt }}

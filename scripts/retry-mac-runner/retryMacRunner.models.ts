@@ -1,8 +1,4 @@
-// The parts of GitHub's REST API responses the gather step reads.
-export interface ApiRun {
-  run_attempt: number;
-}
-
+// The parts of GitHub's REST API responses snapshotRun reads.
 export interface ApiJob {
   name: string;
   conclusion: string | null;

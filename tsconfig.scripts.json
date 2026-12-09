@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    // Scripts run with `node --experimental-strip-types`, which needs `.ts` import extensions.
     "allowImportingTsExtensions": true
   },
   "include": ["scripts/**/*.ts"]

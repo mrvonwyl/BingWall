@@ -13,9 +13,9 @@ export function decideRetry(run: RunSnapshot): RetryDecision {
   if (run.attempt >= MAX_ATTEMPTS) {
     return { retry: false, reason: `Attempt ${run.attempt} already used up the ${MAX_ATTEMPTS - 1} automatic retries.` };
   }
-  const other = run.jobs.find((job) => !neverGotRunner(job) && job.conclusion !== 'success' && job.conclusion !== 'skipped');
-  if (other) {
-    return { retry: false, reason: `Job "${other.name}" ended as ${other.conclusion} for a reason other than never getting a runner.` };
+  const realFailure = run.jobs.find((job) => !neverGotRunner(job) && job.conclusion !== 'success' && job.conclusion !== 'skipped');
+  if (realFailure) {
+    return { retry: false, reason: `Job "${realFailure.name}" ended as ${realFailure.conclusion} for a reason other than never getting a runner.` };
   }
   const stranded = run.jobs.filter(neverGotRunner).map((job) => `"${job.name}"`);
   if (stranded.length === 0) {
