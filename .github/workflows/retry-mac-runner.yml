@@ -1,0 +1,35 @@
+name: Retry macOS runner
+
+# GitHub sometimes never hands a job (in practice the macOS one) a hosted runner and cancels it after
+# about 15 minutes. When that is the only thing wrong with a finished Release or CI run, re-run its
+# failed jobs, at most twice. The script logs why it did or didn't retry.
+on:
+  workflow_run:
+    workflows: [Release, CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Retry if a job never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/retry-mac-runner/retryMacRunner.ts ${{ github.event.workflow_run.id }}
