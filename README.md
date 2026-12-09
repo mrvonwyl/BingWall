@@ -37,9 +37,25 @@ You have to do this again after each update. The Mac build doesn't auto-update: 
 
 ### Windows
 
-1. Run `BingWall-Setup-<version>.exe`.
-2. If SmartScreen shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
+Pick either way. Both install the same BingWall into your user profile, and both work again later to update it.
+
+#### One-line install
+
+Open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/mrvonwyl/BingWall/main/install.ps1 | iex
+```
+
+It downloads the latest release's installer, stops a running BingWall, installs silently and starts BingWall. It asks nothing, needs no admin rights and shows no SmartScreen warning, because files PowerShell downloads aren't marked as coming from the internet. Run it again any time to update to the latest release; your settings and history stay. You can read [`install.ps1`](install.ps1) before you run it.
+
+#### Download the installer
+
+1. Download `BingWall-Setup-<version>.exe` from the [latest release](https://github.com/mrvonwyl/BingWall/releases/latest).
+2. Run it. If SmartScreen shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
 3. Follow the installer.
+
+#### Updates on Windows
 
 The Windows build updates itself. BingWall checks for a new version every hour and downloads it in the background, without a notification. Once it's downloaded, the tray menu offers **Restart to update to BingWall x.y.z**, and a notice at the top of the main window offers **Restart to update**: click either and BingWall installs the update silently, keeping your install folder, and reopens on the new version with your settings and history. If you ignore it, the update installs the next time you quit BingWall.
 
