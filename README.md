@@ -88,3 +88,9 @@ The **Automatic updates** switch in the same section is on by default, on both m
 - **Off:** BingWall still checks every hour and when you click Check for updates, and offers a new version in the main-window notice, the tray or menu bar menu and the Updates section as **Update to BingWall x.y.z**. Nothing downloads until you click **Update**, which downloads the new version and then restarts into it. Quitting BingWall never installs anything.
 
 Switching it on while an update is offered starts the download right away. Switching it off after an update has downloaded keeps offering **Restart to update**, but quitting no longer installs it. A Mac that falls back to the release page (see [Updates on macOS](#updates-on-macos)) offers **Download** either way.
+
+## Releasing
+
+Releases are cut with the **Release** workflow, started by hand from `main` with a patch, minor or major bump. It builds the Windows installer and the macOS disk image, and only when both pass does it push the version commit and tag and publish the release.
+
+Sometimes GitHub never hands the macOS job a runner and cancels it after about 15 minutes ("The job was not acquired by Runner…"). When that is the only reason a Release or CI run failed, the **Retry macOS runner** workflow re-runs the run's failed jobs on its own, at most twice, so such a run can show up to three attempts. A run with a real failure, one you cancelled, or a Release started off `main` is never retried. The workflow's log says why it did or didn't retry.
