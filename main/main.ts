@@ -11,6 +11,7 @@ import type { CurrentWallpaperResult } from './currentWallpaper.models.js';
 import { downloadWallpaper } from './download.js';
 import { shouldOpenExternally } from './externalLinks.js';
 import { getHistory } from './history.js';
+import { createMacAppSwapper } from './macAppSwapper.js';
 import { runDailyUpdate } from './pipeline.js';
 import type { RunDailyUpdateResult } from './pipeline.models.js';
 import { describePartialDownloadFailure, describeRefreshError } from './refreshError.js';
@@ -53,7 +54,8 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let dataFolder = getDefaultDataFolder();
 
-// The update status for both OSes: electron-updater on Windows, the latest GitHub release on macOS.
+// The update status for both OSes: electron-updater on Windows, the latest GitHub release and the Mac app
+// swapper on macOS.
 const updates = createUpdates({
   platform: process.platform,
   currentVersion: app.getVersion(),
@@ -61,9 +63,19 @@ const updates = createUpdates({
   // Replaced by the saved setting in startApp, before the first check.
   autoUpdate: DEFAULT_SETTINGS.autoUpdate,
   updater: autoUpdater,
+  macAppSwapper: createMacAppSwapper({
+    // The executable sits at BingWall.app/Contents/MacOS/BingWall.
+    appBundlePath: path.resolve(process.execPath, '..', '..', '..'),
+    stagingFolder: path.join(getAppDataFolder(), 'update'),
+    helperScriptPath: path.join(projectRoot, 'main', 'swapMacApp.sh'),
+    pid: process.pid,
+    helperLogPath: path.join(getAppDataFolder(), 'update.log'),
+    logError: (message, error) => console.error(message, error),
+  }),
   fetchImpl: fetch,
   openExternal: (url) => void shell.openExternal(url),
   prepareToQuit,
+  quit: () => app.quit(),
   logError: (message, error) => console.error(message, error),
 });
 
@@ -518,4 +530,6 @@ if (app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  // macOS: swaps in a downloaded update while Automatic updates is on.
+  updates.appWillQuit();
 });

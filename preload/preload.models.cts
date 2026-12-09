@@ -63,7 +63,8 @@ export type UpdateStatus =
   | { state: 'downloading'; version: string }
   // A newer version has downloaded and installs on restart (and on quit, while Automatic updates is on).
   | { state: 'ready-to-install'; version: string }
-  // macOS: a newer release can be downloaded from its release page.
+  // macOS fallback, when BingWall can't replace its own app or the release has no Mac .zip: a newer release
+  // can be downloaded from its release page.
   | { state: 'download-available'; version: string; url: string }
   // `manual`: a check the user started (or joined) failed. Background failures stay silent.
   | { state: 'check-failed'; reason: string; manual: boolean }

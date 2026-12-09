@@ -1,4 +1,5 @@
 import type { FetchImpl } from './bing.models.js';
+import type { MacAppSwapper } from './macAppSwapper.models.js';
 
 // Where BingWall stands on updating itself, the same on both OSes.
 export type UpdateStatus =
@@ -13,7 +14,8 @@ export type UpdateStatus =
   | { state: 'downloading'; version: string }
   // A newer version has downloaded and installs on restart (and on quit, while Automatic updates is on).
   | { state: 'ready-to-install'; version: string }
-  // macOS: the unsigned app can't update itself, so a newer release is offered as a download from its release page.
+  // macOS fallback: BingWall can't replace its own app, or the release has no Mac `.zip`, so a newer release is
+  // offered as a download from its release page.
   | { state: 'download-available'; version: string; url: string }
   // `manual`: a check the user started (or joined) failed. Background failures stay silent.
   | { state: 'check-failed'; reason: string; manual: boolean }
@@ -47,11 +49,24 @@ export type UpdatesDeps = {
   // The Automatic updates setting at startup; later changes come through setAutoUpdate.
   autoUpdate: boolean;
   updater: UpdaterLike;
+  // macOS: downloads, stages and swaps in a newer app. Never used on Windows.
+  macAppSwapper: MacAppSwapper;
   fetchImpl: FetchImpl;
   openExternal: (url: string) => void;
   // Lets the window close instead of hiding to the tray, as the tray's Quit does.
   prepareToQuit: () => void;
+  // Quits BingWall (macOS Restart to update, after the swap helper has started).
+  quit: () => void;
   logError: (message: string, error?: unknown) => void;
+};
+
+// macOS: the latest GitHub release, newer than the running app.
+export type LatestRelease = {
+  version: string;
+  // Its release page.
+  url: string;
+  // Its Mac app `.zip`, or null when the release has none.
+  zipUrl: string | null;
 };
 
 // `manual`: started by the user rather than at startup or by the hourly timer.
@@ -62,8 +77,11 @@ export type Updates = {
   // A check started while one is running waits for that one; resolves with the resulting status.
   check: (options: CheckOptions) => Promise<UpdateStatus>;
   // Acts on the offered update: restarts into a downloaded one, downloads an available one and then
-  // restarts into it, or (macOS) opens the latest offered release page.
+  // restarts into it, or (macOS fallback) opens the latest offered release page.
   install: () => void;
+  // Called as BingWall quits. macOS: with Automatic updates on, swaps in a downloaded update without
+  // reopening, as electron-updater's autoInstallOnAppQuit does on Windows.
+  appWillQuit: () => void;
   // Follows the Automatic updates setting. Switching on downloads an offered update; switching off keeps
   // a downloaded one offered but no longer installs it on quit.
   setAutoUpdate: (enabled: boolean) => void;

@@ -14,7 +14,54 @@ function fetchReturning(body: unknown, status = 200) {
   }));
 }
 
+// A release without a Mac `.zip`, as before the Mac build made one: macOS falls back to its release page.
 const release = (tag: string) => ({ tag_name: tag, html_url: `https://github.com/mrvonwyl/BingWall/releases/tag/${tag}` });
+
+const zipUrl = (tag: string) => `https://github.com/mrvonwyl/BingWall/releases/download/${tag}/BingWall-${tag.slice(1)}-arm64.zip`;
+
+// A release with every file the Release workflow attaches, the Mac `.zip` among them.
+const releaseWithZip = (tag: string) => {
+  const version = tag.slice(1);
+  const asset = (name: string) => ({ name, browser_download_url: `https://github.com/mrvonwyl/BingWall/releases/download/${tag}/${name}` });
+  return {
+    ...release(tag),
+    assets: [
+      asset(`BingWall-${version}-arm64.dmg`),
+      asset(`BingWall-${version}-arm64.zip`),
+      asset(`BingWall-Setup-${version}.exe`),
+      asset(`BingWall-Setup-${version}.exe.blockmap`),
+      asset('latest.yml'),
+    ],
+  };
+};
+
+// A stand-in for the Mac app swapper: staging resolves when `finishStaging` is called (or right away), and
+// every call is recorded in `calls`.
+function fakeSwapper({ canReplace = true, autoFinish = true } = {}) {
+  const calls: string[] = [];
+  let finish: (error?: Error) => void = () => {};
+  const swapper = {
+    calls,
+    finishStaging: (error?: Error) => finish(error),
+    canReplaceApp: vi.fn(async () => canReplace),
+    stage: vi.fn(({ version, zipUrl }: { version: string; zipUrl: string }) => {
+      calls.push(`stage(${version}, ${zipUrl})`);
+      return new Promise<void>((resolve, reject) => {
+        finish = (error) => (error ? reject(error) : resolve());
+        if (autoFinish) {
+          resolve();
+        }
+      });
+    }),
+    swapOnExit: vi.fn(({ relaunch }: { relaunch: boolean }) => {
+      calls.push(`swapOnExit(relaunch: ${relaunch})`);
+    }),
+  };
+  return swapper;
+}
+
+// The macOS fallback offer of a release: its release page.
+const offer = (tag: string) => ({ state: 'download-available', version: tag.slice(1), url: release(tag).html_url });
 
 // A stand-in for electron-updater's autoUpdater: an event emitter whose check emits scripted events.
 function fakeUpdater(script: (updater: EventEmitter) => void | Promise<void> = () => {}) {
@@ -38,9 +85,11 @@ function deps(overrides: Partial<UpdatesDeps> = {}): UpdatesDeps {
     isPackaged: true,
     autoUpdate: true,
     updater: fakeUpdater(),
+    macAppSwapper: fakeSwapper(),
     fetchImpl: fetchReturning(release('v1.1.0')),
     openExternal: vi.fn(),
     prepareToQuit: vi.fn(),
+    quit: vi.fn(),
     logError: vi.fn(),
     ...overrides,
   };
@@ -123,7 +172,6 @@ describe('updates on macOS', () => {
     });
   }
 
-  const offer = (tag: string) => ({ state: 'download-available', version: tag.slice(1), url: release(tag).html_url });
 
   it('keeps offering a download through a failed background check, without showing checking or the failure', async () => {
     const logError = vi.fn();
@@ -488,8 +536,232 @@ describe('updates on Windows when Automatic updates is switched', () => {
   });
 });
 
+describe('updates on macOS that replace the app', () => {
+  it('downloads a newer release\'s .zip in the background, then offers it ready to install', async () => {
+    const macAppSwapper = fakeSwapper();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper }));
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+
+    expect(seen).toEqual([
+      { state: 'checking' },
+      { state: 'downloading', version: '1.2.0' },
+      { state: 'ready-to-install', version: '1.2.0' },
+    ]);
+    expect(macAppSwapper.calls).toEqual([`stage(1.2.0, ${zipUrl('v1.2.0')})`]);
+  });
+
+  it('restarts to update by starting a swap that reopens the app, then quitting', async () => {
+    const calls: string[] = [];
+    const macAppSwapper = fakeSwapper();
+    macAppSwapper.swapOnExit.mockImplementation(({ relaunch }) => calls.push(`swapOnExit(relaunch: ${relaunch})`));
+    const updates = createUpdates(
+      deps({
+        fetchImpl: fetchReturning(releaseWithZip('v1.2.0')),
+        macAppSwapper,
+        prepareToQuit: () => calls.push('prepareToQuit'),
+        quit: () => calls.push('quit'),
+      }),
+    );
+    await updates.check({ manual: false });
+
+    updates.install();
+    // Quitting tells the updates module too, which mustn't start a second swap.
+    updates.appWillQuit();
+
+    expect(calls).toEqual(['swapOnExit(relaunch: true)', 'prepareToQuit', 'quit']);
+  });
+
+  it('swaps in an ignored downloaded update, without reopening, when BingWall quits', async () => {
+    const macAppSwapper = fakeSwapper();
+    const quit = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, quit }));
+    await updates.check({ manual: false });
+
+    updates.appWillQuit();
+    updates.appWillQuit();
+
+    expect(macAppSwapper.calls.slice(1)).toEqual(['swapOnExit(relaunch: false)']);
+    expect(quit).not.toHaveBeenCalled();
+  });
+
+  it('swaps nothing on quit before an update has downloaded', async () => {
+    const macAppSwapper = fakeSwapper({ autoFinish: false });
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper }));
+    void updates.check({ manual: false });
+    await vi.waitFor(() => expect(updates.status()).toEqual({ state: 'downloading', version: '1.2.0' }));
+
+    updates.appWillQuit();
+    updates.install();
+
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a downloaded update ready when a later check finds the same release, without downloading it again', async () => {
+    const macAppSwapper = fakeSwapper();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper }));
+    await updates.check({ manual: false });
+
+    expect(await updates.check({ manual: true })).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(macAppSwapper.stage).toHaveBeenCalledOnce();
+  });
+
+  it('lets a check during a download the user started wait for it instead of downloading again', async () => {
+    const macAppSwapper = fakeSwapper({ autoFinish: false });
+    const fetchImpl = fetchReturning(releaseWithZip('v1.2.0'));
+    const updates = createUpdates(deps({ autoUpdate: false, fetchImpl, macAppSwapper }));
+    await updates.check({ manual: false });
+    updates.install();
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    const during = updates.check({ manual: false });
+    macAppSwapper.finishStaging();
+
+    expect(await during).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(seen).toEqual([{ state: 'ready-to-install', version: '1.2.0' }]);
+    expect(macAppSwapper.stage).toHaveBeenCalledOnce();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['background', false],
+    ['manual', true],
+  ])('reports a failed download in a %s check like a failed check, swaps nothing, and tries again at the next check', async (_case, manual) => {
+    const macAppSwapper = fakeSwapper();
+    macAppSwapper.stage.mockRejectedValueOnce(new Error('unexpected version 1.1.9 in BingWall-1.2.0-arm64.zip'));
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, logError }));
+
+    expect(await updates.check({ manual })).toEqual({ state: 'check-failed', reason: 'unexpected version 1.1.9 in BingWall-1.2.0-arm64.zip', manual });
+    updates.appWillQuit();
+    updates.install();
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledTimes(1);
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(macAppSwapper.stage).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to the release page when BingWall cannot replace its own app', async () => {
+    const macAppSwapper = fakeSwapper({ canReplace: false });
+    const openExternal = vi.fn();
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, openExternal }));
+
+    expect(await updates.check({ manual: false })).toEqual(offer('v1.2.0'));
+    updates.install();
+    updates.appWillQuit();
+
+    expect(openExternal).toHaveBeenCalledWith(release('v1.2.0').html_url);
+    expect(macAppSwapper.stage).not.toHaveBeenCalled();
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the release page when the release has no Mac .zip', async () => {
+    const macAppSwapper = fakeSwapper();
+    const openExternal = vi.fn();
+    const withoutZip = releaseWithZip('v1.2.0');
+    withoutZip.assets = withoutZip.assets.filter((asset) => !asset.name.endsWith('.zip'));
+    const updates = createUpdates(deps({ fetchImpl: fetchReturning(withoutZip), macAppSwapper, openExternal }));
+
+    expect(await updates.check({ manual: false })).toEqual(offer('v1.2.0'));
+    updates.install();
+
+    expect(openExternal).toHaveBeenCalledWith(release('v1.2.0').html_url);
+    expect(macAppSwapper.stage).not.toHaveBeenCalled();
+  });
+
+  it('never downloads or swaps when unpackaged, whatever happens', async () => {
+    const macAppSwapper = fakeSwapper();
+    const quit = vi.fn();
+    const updates = createUpdates(deps({ isPackaged: false, autoUpdate: false, fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, quit }));
+
+    await updates.check({ manual: true });
+    updates.setAutoUpdate(true);
+    updates.install();
+    updates.appWillQuit();
+
+    expect(updates.status()).toEqual({ state: 'unavailable' });
+    expect(macAppSwapper.canReplaceApp).not.toHaveBeenCalled();
+    expect(macAppSwapper.stage).not.toHaveBeenCalled();
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+    expect(quit).not.toHaveBeenCalled();
+  });
+});
+
+describe('updates on macOS that replace the app, with automatic updates off', () => {
+  it('offers a newer release as available, without downloading it', async () => {
+    const macAppSwapper = fakeSwapper();
+    const updates = createUpdates(deps({ autoUpdate: false, fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper }));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'update-available', version: '1.2.0' });
+    expect(macAppSwapper.stage).not.toHaveBeenCalled();
+  });
+
+  it('downloads an available update on install, then swaps it in and reopens BingWall', async () => {
+    const macAppSwapper = fakeSwapper({ autoFinish: false });
+    const quit = vi.fn();
+    const updates = createUpdates(deps({ autoUpdate: false, fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, quit }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    updates.install();
+    expect(macAppSwapper.calls).toEqual([`stage(1.2.0, ${zipUrl('v1.2.0')})`]);
+    macAppSwapper.finishStaging();
+
+    await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
+    expect(seen).toEqual([{ state: 'downloading', version: '1.2.0' }, { state: 'ready-to-install', version: '1.2.0' }]);
+    expect(macAppSwapper.calls.slice(1)).toEqual(['swapOnExit(relaunch: true)']);
+  });
+
+  it('shows a failed download the user started, and offers the update again at the next check', async () => {
+    const macAppSwapper = fakeSwapper();
+    macAppSwapper.stage.mockRejectedValueOnce(new Error('HTTP 404'));
+    const quit = vi.fn();
+    const updates = createUpdates(deps({ autoUpdate: false, fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, quit }));
+    await updates.check({ manual: false });
+
+    updates.install();
+    await vi.waitFor(() => expect(updates.status()).toEqual({ state: 'check-failed', reason: 'HTTP 404', manual: true }));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'update-available', version: '1.2.0' });
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+    expect(quit).not.toHaveBeenCalled();
+  });
+
+  it('swaps nothing on quit, even with an update downloaded before the switch went off', async () => {
+    const macAppSwapper = fakeSwapper();
+    const updates = createUpdates(deps({ autoUpdate: true, fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper }));
+    await updates.check({ manual: false });
+
+    updates.setAutoUpdate(false);
+    updates.appWillQuit();
+
+    expect(updates.status()).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+  });
+
+  it('starts downloading an offered update when switched on, and swaps it in on quit but not right away', async () => {
+    const macAppSwapper = fakeSwapper();
+    const quit = vi.fn();
+    const updates = createUpdates(deps({ autoUpdate: false, fetchImpl: fetchReturning(releaseWithZip('v1.2.0')), macAppSwapper, quit }));
+    await updates.check({ manual: false });
+
+    updates.setAutoUpdate(true);
+    await vi.waitFor(() => expect(updates.status()).toEqual({ state: 'ready-to-install', version: '1.2.0' }));
+    expect(quit).not.toHaveBeenCalled();
+    expect(macAppSwapper.swapOnExit).not.toHaveBeenCalled();
+
+    updates.appWillQuit();
+    expect(macAppSwapper.calls.slice(1)).toEqual(['swapOnExit(relaunch: false)']);
+  });
+});
+
 describe('updates on macOS with automatic updates off', () => {
-  it('still offers a newer release as a download from its release page, for now', async () => {
+  it('offers a release without a Mac .zip as a download from its release page, whichever way it is switched', async () => {
     const openExternal = vi.fn();
     const updater = fakeUpdater();
     const updates = createUpdates(deps({ autoUpdate: false, fetchImpl: fetchReturning(release('v1.2.0')), updater, openExternal }));

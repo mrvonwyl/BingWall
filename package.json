@@ -37,6 +37,7 @@
     "asar": false,
     "files": [
       "dist/**/*",
+      "main/swapMacApp.sh",
       "renderer/**/*",
       "build/icon.png",
       "build/trayTemplate.png",

@@ -46,11 +46,13 @@ If macOS says **"BingWall" Not Opened** ("Apple could not verify “BingWall” 
    xattr -dr com.apple.quarantine /Applications/BingWall.app
    ```
 
-Why: the Mac build has no Apple Developer ID signature and isn't notarized; it's only ad-hoc signed. macOS blocks apps like that when they're downloaded from the internet. You have to do this again for each `.dmg` you download.
+Why: the Mac build has no Apple Developer ID signature and isn't notarized; it's only ad-hoc signed. macOS blocks apps like that when they're downloaded from the internet. You only have to do this for a `.dmg` you download in your browser: BingWall's own updates and the one-line install open without the warning.
 
 #### Updates on macOS
 
-When a new version is out, BingWall says so in a notice at the top of its main window and offers it in its menu bar menu. Both open the release page. To update, run the one-line install again, or download and install the new `.dmg` as above.
+The Mac build updates itself, like the Windows build. BingWall checks for a new version every hour and downloads it in the background. Once it's downloaded, the menu bar menu offers **Restart to update to BingWall x.y.z**, and a notice at the top of the main window offers **Restart to update**: click either and BingWall quits, swaps in the new app in the same folder and reopens on the new version with your settings and history. It opens without the "Apple could not verify" warning, and **Launch at startup** keeps working. If you ignore it, the update installs the next time you quit BingWall. With **Automatic updates** off, see [Updates](#updates).
+
+BingWall can only replace itself when it can write to the folder it's in. When it can't, or when you run it straight from the mounted `.dmg`, the notice and the menu offer **Download** instead, which opens the release page: run the one-line install again, or download and install the new `.dmg` as above.
 
 ### Windows
 
@@ -80,9 +82,9 @@ The Windows build updates itself. BingWall checks for a new version every hour a
 
 The settings pane's **Updates** section shows which version you're running and its update status. **Check for updates** checks right away instead of waiting for the hourly check.
 
-The **Automatic updates** switch in the same section is on by default. On Windows:
+The **Automatic updates** switch in the same section is on by default, on both macOS and Windows:
 
 - **On:** new versions download in the background and install when you restart to update or quit BingWall, as described above.
-- **Off:** BingWall still checks every hour and when you click Check for updates, and offers a new version in the main-window notice, the tray menu and the Updates section as **Update to BingWall x.y.z**. Nothing downloads until you click **Update**, which downloads the new version and then restarts into it. Quitting BingWall never installs anything.
+- **Off:** BingWall still checks every hour and when you click Check for updates, and offers a new version in the main-window notice, the tray or menu bar menu and the Updates section as **Update to BingWall x.y.z**. Nothing downloads until you click **Update**, which downloads the new version and then restarts into it. Quitting BingWall never installs anything.
 
-Switching it on while an update is offered starts the download right away. Switching it off after an update has downloaded keeps offering **Restart to update**, but quitting no longer installs it. On macOS the switch is kept but has no effect yet: BingWall still offers the release page.
+Switching it on while an update is offered starts the download right away. Switching it off after an update has downloaded keeps offering **Restart to update**, but quitting no longer installs it. A Mac that falls back to the release page (see [Updates on macOS](#updates-on-macos)) offers **Download** either way.

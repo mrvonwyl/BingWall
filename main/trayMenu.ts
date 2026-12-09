@@ -19,8 +19,8 @@ export function buildTrayMenuTemplate({ updateStatus, actions }: TrayMenuInput):
   ];
 }
 
-// Only an update the user can act on gets an item: restart into a downloaded one, download and then restart
-// into an available one, or (macOS) download a newer release from its page.
+// Only an update the user can act on gets an item, the same on both OSes: restart into a downloaded one,
+// download and then restart into an available one, or (macOS fallback) download a newer release from its page.
 function updateItemLabel(updateStatus: UpdateStatus): string | null {
   switch (updateStatus.state) {
     case 'ready-to-install':
