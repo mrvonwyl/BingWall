@@ -37,6 +37,7 @@
     "asar": false,
     "files": [
       "dist/**/*",
+      "main/swapMacApp.sh",
       "renderer/**/*",
       "build/icon.png",
       "build/trayTemplate.png",
@@ -65,6 +66,12 @@
       "target": [
         {
           "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
           "arch": [
             "arm64"
           ]

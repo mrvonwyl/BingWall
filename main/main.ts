@@ -11,13 +11,14 @@ import type { CurrentWallpaperResult } from './currentWallpaper.models.js';
 import { downloadWallpaper } from './download.js';
 import { shouldOpenExternally } from './externalLinks.js';
 import { getHistory } from './history.js';
+import { createMacAppSwapper } from './macAppSwapper.js';
 import { runDailyUpdate } from './pipeline.js';
 import type { RunDailyUpdateResult } from './pipeline.models.js';
 import { describePartialDownloadFailure, describeRefreshError } from './refreshError.js';
 import { createRefreshRunner } from './refreshRunner.js';
 import type { RefreshRun } from './refreshRunner.models.js';
 import { readSettings, readSettingsInOrder, refreshAfterSettingsChange, updateSettings } from './settings.js';
-import type { Settings } from './settings.models.js';
+import { DEFAULT_SETTINGS, type Settings } from './settings.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
 import { readState, writeState } from './state.js';
@@ -53,15 +54,27 @@ let tray: Tray | null = null;
 let isQuitting = false;
 let dataFolder = getDefaultDataFolder();
 
-// The update status for both OSes: electron-updater on Windows, the latest GitHub release on macOS.
+// The update status for both OSes: electron-updater on Windows, the latest GitHub release and the Mac app
+// swapper on macOS.
 const updates = createUpdates({
   platform: process.platform,
   currentVersion: app.getVersion(),
   isPackaged: app.isPackaged,
+  // Replaced by the saved setting in startApp, before the first check.
+  autoUpdate: DEFAULT_SETTINGS.autoUpdate,
   updater: autoUpdater,
+  macAppSwapper: createMacAppSwapper({
+    // The executable sits at BingWall.app/Contents/MacOS/BingWall.
+    appBundlePath: path.resolve(process.execPath, '..', '..', '..'),
+    stagingFolder: path.join(getAppDataFolder(), 'update'),
+    helperScriptPath: path.join(projectRoot, 'main', 'swapMacApp.sh'),
+    pid: process.pid,
+    helperLogPath: path.join(getAppDataFolder(), 'update.log'),
+  }),
   fetchImpl: fetch,
   openExternal: (url) => void shell.openExternal(url),
   prepareToQuit,
+  quit: () => app.quit(),
   logError: (message, error) => console.error(message, error),
 });
 
@@ -357,6 +370,10 @@ ipcMain.handle('update-settings', async (_event, change: Partial<Settings>) => {
   const update = await updateSettings(getDataFolder(), (current) => ({ ...current, ...change }));
   const { previous, next } = update!;
 
+  if (next.autoUpdate !== previous.autoUpdate) {
+    updates.setAutoUpdate(next.autoUpdate);
+  }
+
   const refresh = refreshAfterSettingsChange({ previous, next });
   if (refresh) {
     void performRefresh(refresh.replaceExisting);
@@ -439,7 +456,7 @@ async function startApp(): Promise<void> {
   await writeBootstrapPointer(getAppDataFolder(), { dataFolder });
 
   // Read after the pointer, so "Launch minimized" comes from a moved data folder too.
-  const { startMinimized } = await readStartupSettings(
+  const { startMinimized, autoUpdate } = await readStartupSettings(
     () => readSettings(getDataFolder()),
     (message, error) => console.error(message, error),
   );
@@ -461,10 +478,14 @@ async function startApp(): Promise<void> {
   setInterval(() => void safeRefreshWallpaper(), BACKGROUND_REFRESH_INTERVAL_MS);
   powerMonitor.on('resume', () => void safeRefreshWallpaper());
   powerMonitor.on('unlock-screen', () => void safeRefreshWallpaper());
+  // macOS: emitted before the apps quit for a shutdown, restart or logout, so no swap starts that the
+  // shutdown could kill midway.
+  powerMonitor.on('shutdown', () => updates.systemWillShutDown());
 
   if (isMac) {
     watchSpacesAndDisplays();
   }
+  updates.setAutoUpdate(autoUpdate);
   void updates.check({ manual: false });
   setInterval(() => void updates.check({ manual: false }), UPDATE_CHECK_INTERVAL_MS);
 
@@ -511,4 +532,6 @@ if (app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  // macOS: swaps in a downloaded update while Automatic updates is on.
+  updates.appWillQuit();
 });
