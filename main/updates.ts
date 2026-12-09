@@ -9,6 +9,7 @@ const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)$/;
 export function createUpdates(deps: UpdatesDeps): Updates {
   const { platform, isPackaged, updater, openExternal, prepareToQuit, logError } = deps;
   const isMac = platform === 'darwin';
+  let autoUpdate = deps.autoUpdate;
   // Unpackaged (dev) runs never check: on Windows they never touch electron-updater, so they can't
   // download or install anything over the installed copy.
   let status: UpdateStatus = isPackaged ? { state: 'idle' } : { state: 'unavailable' };
@@ -20,6 +21,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   // macOS: the release page of the latest offered download, kept after the status moves on so a
   // Download item built from the offer still opens it.
   let offeredUrl: string | null = null;
+  // The user chose Update on an available update: restart into it as soon as it has downloaded.
+  let installWhenDownloaded = false;
 
   function setStatus(next: UpdateStatus): void {
     if (JSON.stringify(next) === JSON.stringify(status)) {
@@ -29,8 +32,8 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     if (status.state === 'ready-to-install' && next.state !== 'ready-to-install') {
       return;
     }
-    // An offered download stays until a check succeeds: background checks show neither checking nor their failure over it.
-    if (status.state === 'download-available' && !runningIsManual && (next.state === 'checking' || next.state === 'check-failed')) {
+    // An offered update stays until a check succeeds: background checks show neither checking nor their failure over it.
+    if ((status.state === 'download-available' || status.state === 'update-available') && !runningIsManual && (next.state === 'checking' || next.state === 'check-failed')) {
       return;
     }
     if (next.state === 'download-available') {
@@ -51,22 +54,32 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     }
     lastReported = error;
     logError('BingWall: update check failed', error);
-    setStatus({ state: 'check-failed', reason: describeError(error), manual: runningIsManual });
+    // A download the user started by choosing Update fails as visibly as a check they started.
+    const manual = runningIsManual || installWhenDownloaded;
+    installWhenDownloaded = false;
+    setStatus({ state: 'check-failed', reason: describeError(error), manual });
   }
 
   if (!isMac && isPackaged) {
-    // Download a newer version in the background, and install it on quit if the user never restarts to update.
-    updater.autoDownload = true;
-    updater.autoInstallOnAppQuit = true;
+    // With Automatic updates on, download a newer version in the background, and install it on quit if
+    // the user never restarts to update. Off, only offer it.
+    updater.autoDownload = autoUpdate;
+    updater.autoInstallOnAppQuit = autoUpdate;
     // The version `update-available` announced, which `download-progress` doesn't repeat.
     let downloadingVersion = '';
     updater.on('checking-for-update', () => setStatus({ state: 'checking' }));
     updater.on('update-available', ({ version }) => {
       downloadingVersion = version;
-      setStatus({ state: 'downloading', version });
+      setStatus({ state: autoUpdate || installWhenDownloaded ? 'downloading' : 'update-available', version });
     });
     updater.on('download-progress', () => setStatus({ state: 'downloading', version: downloadingVersion }));
-    updater.on('update-downloaded', ({ version }) => setStatus({ state: 'ready-to-install', version }));
+    updater.on('update-downloaded', ({ version }) => {
+      setStatus({ state: 'ready-to-install', version });
+      if (installWhenDownloaded) {
+        installWhenDownloaded = false;
+        restartToInstall();
+      }
+    });
     updater.on('update-not-available', () => setStatus({ state: 'up-to-date' }));
     updater.on('error', reportFailure);
   }
@@ -99,25 +112,56 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   }
 
   function install(): void {
-    if (isMac) {
-      if (offeredUrl) {
-        openExternal(offeredUrl);
-      }
-      return;
+    switch (status.state) {
+      case 'ready-to-install':
+        restartToInstall();
+        return;
+      case 'update-available':
+        downloadOffered({ installAfter: true });
+        return;
     }
-    // quitAndInstall only works once electron-updater has downloaded the update.
-    if (status.state !== 'ready-to-install') {
-      return;
+    // macOS: the offer may have been replaced by a manual check's status since; its page still opens.
+    if (isMac && offeredUrl) {
+      openExternal(offeredUrl);
     }
+  }
+
+  // Only once the update has downloaded: quitAndInstall needs the downloaded file.
+  function restartToInstall(): void {
     // Through the same quitting path as the tray's Quit, so the window closes instead of hiding to the tray.
     prepareToQuit();
     updater.quitAndInstall(true, true);
+  }
+
+  // Downloads the update an `update-available` status offers. A failure is reported like a failed check,
+  // and the next check offers the update again.
+  function downloadOffered({ installAfter }: { installAfter: boolean }): void {
+    if (status.state !== 'update-available') {
+      return;
+    }
+    installWhenDownloaded = installAfter;
+    setStatus({ state: 'downloading', version: status.version });
+    updater.downloadUpdate().catch(reportFailure);
+  }
+
+  function setAutoUpdate(enabled: boolean): void {
+    autoUpdate = enabled;
+    // macOS can't update itself yet, and unpackaged runs never touch electron-updater.
+    if (isMac || !isPackaged) {
+      return;
+    }
+    updater.autoDownload = enabled;
+    updater.autoInstallOnAppQuit = enabled;
+    if (enabled) {
+      downloadOffered({ installAfter: false });
+    }
   }
 
   return {
     status: () => status,
     check,
     install,
+    setAutoUpdate,
     onChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

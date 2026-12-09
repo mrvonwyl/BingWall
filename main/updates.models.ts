@@ -6,9 +6,12 @@ export type UpdateStatus =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'up-to-date' }
-  // Windows: a newer version is downloading in the background.
+  // A newer version is known but not downloaded, because Automatic updates is off. Install downloads it,
+  // then restarts into it.
+  | { state: 'update-available'; version: string }
+  // A newer version is downloading: in the background, or because the user chose to update.
   | { state: 'downloading'; version: string }
-  // Windows: a newer version has downloaded and installs on restart.
+  // A newer version has downloaded and installs on restart (and on quit, while Automatic updates is on).
   | { state: 'ready-to-install'; version: string }
   // macOS: the unsigned app can't update itself, so a newer release is offered as a download from its release page.
   | { state: 'download-available'; version: string; url: string }
@@ -30,6 +33,8 @@ export type UpdaterLike = {
   on(event: 'error', listener: (error: Error) => void): unknown;
   // Not the notify variant: BingWall shows the update itself, with no OS notification.
   checkForUpdates(): Promise<unknown>;
+  // Downloads the update the latest check found; used while autoDownload is off.
+  downloadUpdate(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
 };
 
@@ -39,6 +44,8 @@ export type UpdatesDeps = {
   currentVersion: string;
   // False for `npm run dev` / `npm start`, which report `unavailable`.
   isPackaged: boolean;
+  // The Automatic updates setting at startup; later changes come through setAutoUpdate.
+  autoUpdate: boolean;
   updater: UpdaterLike;
   fetchImpl: FetchImpl;
   openExternal: (url: string) => void;
@@ -54,8 +61,12 @@ export type Updates = {
   status: () => UpdateStatus;
   // A check started while one is running waits for that one; resolves with the resulting status.
   check: (options: CheckOptions) => Promise<UpdateStatus>;
-  // Windows: restart and install the downloaded update. macOS: open the latest offered release page.
+  // Acts on the offered update: restarts into a downloaded one, downloads an available one and then
+  // restarts into it, or (macOS) opens the latest offered release page.
   install: () => void;
+  // Follows the Automatic updates setting. Switching on downloads an offered update; switching off keeps
+  // a downloaded one offered but no longer installs it on quit.
+  setAutoUpdate: (enabled: boolean) => void;
   // Called with each new status; returns an unsubscribe function.
   onChange: (listener: (status: UpdateStatus) => void) => () => void;
 };

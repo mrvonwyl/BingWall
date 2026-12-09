@@ -446,6 +446,7 @@ function showSettings(next: Settings): void {
     next.startMinimized;
   byId<HTMLInputElement>("keep-all-wallpapers-checkbox").checked =
     next.keepAllWallpapers;
+  byId<HTMLInputElement>("auto-update-checkbox").checked = next.autoUpdate;
   byId<HTMLSelectElement>("resolution-select").value =
     next.resolutionOverride ?? "";
   byId<HTMLSelectElement>("market-select").value = next.market;
@@ -479,6 +480,7 @@ async function renderSettings(): Promise<void> {
   const keepAllWallpapersCheckbox = byId<HTMLInputElement>(
     "keep-all-wallpapers-checkbox",
   );
+  const autoUpdateCheckbox = byId<HTMLInputElement>("auto-update-checkbox");
   const resolutionSelect = byId<HTMLSelectElement>("resolution-select");
   const marketSelect = byId<HTMLSelectElement>("market-select");
   await syncSettings();
@@ -534,6 +536,11 @@ async function renderSettings(): Promise<void> {
       }
       await update({ keepAllWallpapers });
     })();
+  });
+
+  // Main passes the change to the updates module: switching on downloads an offered update right away.
+  autoUpdateCheckbox.addEventListener("change", () => {
+    void update({ autoUpdate: autoUpdateCheckbox.checked });
   });
 
   resolutionSelect.addEventListener("change", () => {

@@ -25,6 +25,7 @@ function fakeUpdater(script: (updater: EventEmitter) => void | Promise<void> = (
       await script(updater);
       return null;
     }),
+    downloadUpdate: vi.fn(async () => []),
     quitAndInstall: vi.fn(),
   });
   return updater;
@@ -35,6 +36,7 @@ function deps(overrides: Partial<UpdatesDeps> = {}): UpdatesDeps {
     platform: 'darwin',
     currentVersion: '1.1.0',
     isPackaged: true,
+    autoUpdate: true,
     updater: fakeUpdater(),
     fetchImpl: fetchReturning(release('v1.1.0')),
     openExternal: vi.fn(),
@@ -332,6 +334,171 @@ describe('updates on Windows', () => {
 
     expect(prepareToQuit).not.toHaveBeenCalled();
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('updates on Windows with automatic updates off', () => {
+  const offers = (emitter: EventEmitter) => {
+    emitter.emit('checking-for-update');
+    emitter.emit('update-available', { version: '1.2.0' });
+  };
+
+  it('neither downloads in the background nor installs on quit', () => {
+    const updater = fakeUpdater();
+
+    createUpdates(deps({ platform: 'win32', autoUpdate: false, updater }));
+
+    expect(updater.autoDownload).toBe(false);
+    expect(updater.autoInstallOnAppQuit).toBe(false);
+  });
+
+  it('offers a newer version as available, without downloading it', async () => {
+    const updater = fakeUpdater(offers);
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: false, updater }));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'update-available', version: '1.2.0' });
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  it('downloads an available update on install, then prepares to quit and restarts into it once downloaded', async () => {
+    const calls: string[] = [];
+    const updater = fakeUpdater(offers);
+    updater.downloadUpdate.mockImplementation(async () => {
+      calls.push('downloadUpdate');
+      return [];
+    });
+    updater.quitAndInstall.mockImplementation((isSilent?: boolean, isForceRunAfter?: boolean) =>
+      calls.push(`quitAndInstall(${isSilent}, ${isForceRunAfter})`),
+    );
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: false, updater, prepareToQuit: () => calls.push('prepareToQuit') }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    updates.install();
+    expect(calls).toEqual(['downloadUpdate']);
+    updater.emit('download-progress', { percent: 50 });
+    updater.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+
+    expect(seen).toEqual([{ state: 'downloading', version: '1.2.0' }, { state: 'ready-to-install', version: '1.2.0' }]);
+    expect(calls).toEqual(['downloadUpdate', 'prepareToQuit', 'quitAndInstall(true, true)']);
+  });
+
+  it('shows a failed download the user started, and offers the update again at the next check', async () => {
+    const updater = fakeUpdater(offers);
+    const failure = new Error('net::ERR_CONNECTION_RESET');
+    updater.downloadUpdate.mockImplementation(async () => {
+      updater.emit('error', failure);
+      throw failure;
+    });
+    const logError = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: false, updater, logError }));
+    await updates.check({ manual: false });
+
+    updates.install();
+    await vi.waitFor(() => expect(updates.status()).toEqual({ state: 'check-failed', reason: 'net::ERR_CONNECTION_RESET', manual: true }));
+
+    expect(logError).toHaveBeenCalledTimes(1);
+    expect(await updates.check({ manual: false })).toEqual({ state: 'update-available', version: '1.2.0' });
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('keeps offering an available update through a failed background check', async () => {
+    let check = 0;
+    const updater = fakeUpdater((emitter) => {
+      check++;
+      if (check === 1) {
+        return offers(emitter);
+      }
+      emitter.emit('checking-for-update');
+      emitter.emit('error', new Error('offline'));
+    });
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: false, updater }));
+    await updates.check({ manual: false });
+    const seen: unknown[] = [];
+    updates.onChange((status) => seen.push(status));
+
+    expect(await updates.check({ manual: false })).toEqual({ state: 'update-available', version: '1.2.0' });
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('updates on Windows when Automatic updates is switched', () => {
+  it('starts downloading an offered update when switched on, and installs it on quit but not right away', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('update-available', { version: '1.2.0' });
+    });
+    const prepareToQuit = vi.fn();
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: false, updater, prepareToQuit }));
+    await updates.check({ manual: false });
+
+    updates.setAutoUpdate(true);
+    updater.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+
+    expect(updater.downloadUpdate).toHaveBeenCalledOnce();
+    expect(updater.autoDownload).toBe(true);
+    expect(updater.autoInstallOnAppQuit).toBe(true);
+    expect(updates.status()).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(prepareToQuit).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('keeps a downloaded update offered when switched off, but no longer installs it on quit', async () => {
+    const updater = fakeUpdater((emitter) => {
+      emitter.emit('update-available', { version: '1.2.0' });
+      emitter.emit('update-downloaded', { version: '1.2.0', downloadedFile: 'BingWall-Setup-1.2.0.exe' });
+    });
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: true, updater }));
+    await updates.check({ manual: false });
+
+    updates.setAutoUpdate(false);
+
+    expect(updates.status()).toEqual({ state: 'ready-to-install', version: '1.2.0' });
+    expect(updater.autoDownload).toBe(false);
+    expect(updater.autoInstallOnAppQuit).toBe(false);
+    updates.install();
+    expect(updater.quitAndInstall).toHaveBeenCalledWith(true, true);
+  });
+
+  it('downloads nothing when switched on with no update offered', () => {
+    const updater = fakeUpdater();
+    const updates = createUpdates(deps({ platform: 'win32', autoUpdate: false, updater }));
+
+    updates.setAutoUpdate(true);
+
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  it('never touches electron-updater when unpackaged, whichever way it is switched', () => {
+    const updater = fakeUpdater();
+    updater.autoDownload = true;
+    updater.autoInstallOnAppQuit = true;
+    const updates = createUpdates(deps({ platform: 'win32', isPackaged: false, autoUpdate: false, updater }));
+
+    updates.setAutoUpdate(true);
+    updates.setAutoUpdate(false);
+    updates.install();
+
+    expect(updates.status()).toEqual({ state: 'unavailable' });
+    expect(updater.autoDownload).toBe(true);
+    expect(updater.autoInstallOnAppQuit).toBe(true);
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('updates on macOS with automatic updates off', () => {
+  it('still offers a newer release as a download from its release page, for now', async () => {
+    const openExternal = vi.fn();
+    const updater = fakeUpdater();
+    const updates = createUpdates(deps({ autoUpdate: false, fetchImpl: fetchReturning(release('v1.2.0')), updater, openExternal }));
+    updates.setAutoUpdate(true);
+
+    expect(await updates.check({ manual: false })).toMatchObject({ state: 'download-available', version: '1.2.0' });
+    updates.install();
+    expect(openExternal).toHaveBeenCalledWith(release('v1.2.0').html_url);
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
   });
 });
 

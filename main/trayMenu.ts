@@ -19,11 +19,14 @@ export function buildTrayMenuTemplate({ updateStatus, actions }: TrayMenuInput):
   ];
 }
 
-// Only an update the user can act on gets an item: Windows restarts into a downloaded one, macOS downloads a newer release.
+// Only an update the user can act on gets an item: restart into a downloaded one, download and then restart
+// into an available one, or (macOS) download a newer release from its page.
 function updateItemLabel(updateStatus: UpdateStatus): string | null {
   switch (updateStatus.state) {
     case 'ready-to-install':
       return `Restart to update to BingWall ${updateStatus.version}`;
+    case 'update-available':
+      return `Update to BingWall ${updateStatus.version}`;
     case 'download-available':
       return `Download BingWall ${updateStatus.version}…`;
     default:

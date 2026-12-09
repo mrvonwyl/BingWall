@@ -3,7 +3,11 @@ import type { UpdateNotice, UpdateNoticeInput, UpdateOffer, UpdatesSection } fro
 // The notice for an update that can be acted on, unless it was dismissed: dismissing hides it for that
 // version until the app restarts. Releases only move forward, so any other version brings it back.
 export function updateNotice({ status, dismissedVersion }: UpdateNoticeInput): UpdateNotice | null {
-  if (status.state !== "ready-to-install" && status.state !== "download-available") {
+  if (
+    status.state !== "ready-to-install" &&
+    status.state !== "update-available" &&
+    status.state !== "download-available"
+  ) {
     return null;
   }
   const notice = noticeFor(status);
@@ -17,6 +21,13 @@ function noticeFor(offer: UpdateOffer): UpdateNotice {
         version: offer.version,
         message: `BingWall ${offer.version} is ready.`,
         actionLabel: "Restart to update",
+        hint: null,
+      };
+    case "update-available":
+      return {
+        version: offer.version,
+        message: `BingWall ${offer.version} is available.`,
+        actionLabel: "Update",
         hint: null,
       };
     case "download-available":
@@ -39,6 +50,7 @@ export function updatesSection(status: UpdateNoticeInput["status"]): UpdatesSect
     case "downloading":
       return { message: `Downloading BingWall ${status.version}…`, actionLabel: null, canCheck: true };
     case "ready-to-install":
+    case "update-available":
     case "download-available": {
       // Worded like the notice, which the section keeps offering after the notice is dismissed.
       const { message, actionLabel } = noticeFor(status);

@@ -17,7 +17,7 @@ import { describePartialDownloadFailure, describeRefreshError } from './refreshE
 import { createRefreshRunner } from './refreshRunner.js';
 import type { RefreshRun } from './refreshRunner.models.js';
 import { readSettings, readSettingsInOrder, refreshAfterSettingsChange, updateSettings } from './settings.js';
-import type { Settings } from './settings.models.js';
+import { DEFAULT_SETTINGS, type Settings } from './settings.models.js';
 import { selectWallpaper } from './selectWallpaper.js';
 import { loginItemSettings, readStartupSettings, shouldShowWindowAtStartup, wasOpenedAtLogin } from './startupVisibility.js';
 import { readState, writeState } from './state.js';
@@ -58,6 +58,8 @@ const updates = createUpdates({
   platform: process.platform,
   currentVersion: app.getVersion(),
   isPackaged: app.isPackaged,
+  // Replaced by the saved setting in startApp, before the first check.
+  autoUpdate: DEFAULT_SETTINGS.autoUpdate,
   updater: autoUpdater,
   fetchImpl: fetch,
   openExternal: (url) => void shell.openExternal(url),
@@ -357,6 +359,10 @@ ipcMain.handle('update-settings', async (_event, change: Partial<Settings>) => {
   const update = await updateSettings(getDataFolder(), (current) => ({ ...current, ...change }));
   const { previous, next } = update!;
 
+  if (next.autoUpdate !== previous.autoUpdate) {
+    updates.setAutoUpdate(next.autoUpdate);
+  }
+
   const refresh = refreshAfterSettingsChange({ previous, next });
   if (refresh) {
     void performRefresh(refresh.replaceExisting);
@@ -439,7 +445,7 @@ async function startApp(): Promise<void> {
   await writeBootstrapPointer(getAppDataFolder(), { dataFolder });
 
   // Read after the pointer, so "Launch minimized" comes from a moved data folder too.
-  const { startMinimized } = await readStartupSettings(
+  const { startMinimized, autoUpdate } = await readStartupSettings(
     () => readSettings(getDataFolder()),
     (message, error) => console.error(message, error),
   );
@@ -465,6 +471,7 @@ async function startApp(): Promise<void> {
   if (isMac) {
     watchSpacesAndDisplays();
   }
+  updates.setAutoUpdate(autoUpdate);
   void updates.check({ manual: false });
   setInterval(() => void updates.check({ manual: false }), UPDATE_CHECK_INTERVAL_MS);
 
