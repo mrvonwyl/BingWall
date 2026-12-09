@@ -98,17 +98,20 @@ jobs:
       - name: Set the version
         run: npm version ${{ needs.version.outputs.version }} --no-git-tag-version
 
-      # Ad-hoc signed: there is no Developer ID, so the mac build doesn't auto-update.
-      - name: Build DMG
+      # Ad-hoc signed: there is no Developer ID. The .dmg and the .zip are made from the one signed
+      # app bundle; the .zip is what install.sh and the Mac self-update download.
+      - name: Build DMG and zip
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run build:mac -- --publish never
 
-      - name: Upload DMG
+      - name: Upload DMG and zip
         uses: actions/upload-artifact@v7
         with:
           name: mac
-          path: release/BingWall-${{ needs.version.outputs.version }}-arm64.dmg
+          path: |
+            release/BingWall-${{ needs.version.outputs.version }}-arm64.dmg
+            release/BingWall-${{ needs.version.outputs.version }}-arm64.zip
           if-no-files-found: error
 
   publish:
@@ -153,4 +156,5 @@ jobs:
             "release/BingWall-Setup-$version.exe" \
             "release/BingWall-Setup-$version.exe.blockmap" \
             "release/latest.yml" \
-            "release/BingWall-$version-arm64.dmg"
+            "release/BingWall-$version-arm64.dmg" \
+            "release/BingWall-$version-arm64.zip"
