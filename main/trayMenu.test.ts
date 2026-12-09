@@ -48,7 +48,7 @@ describe('buildTrayMenuTemplate', () => {
     ]);
   });
 
-  it('offers a release available for download before Quit, installing it (opening its release page) on click', () => {
+  it('offers a release available for download (the Mac fallback) before Quit, installing it (opening its release page) on click', () => {
     const menu = input({
       updateStatus: { state: 'download-available', version: '1.2.0', url: 'https://github.com/mrvonwyl/BingWall/releases/tag/v1.2.0' },
     });
@@ -61,7 +61,7 @@ describe('buildTrayMenuTemplate', () => {
     expect(menu.actions.installUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('offers an update that is not downloaded yet before Quit, installing it on click', () => {
+  it('offers an update that is not downloaded yet before Quit, on macOS as on Windows, installing it on click', () => {
     const menu = input({ updateStatus: { state: 'update-available', version: '1.2.0' } });
 
     const template = buildTrayMenuTemplate(menu);
@@ -73,7 +73,7 @@ describe('buildTrayMenuTemplate', () => {
     expect(menu.actions.quit).not.toHaveBeenCalled();
   });
 
-  it('offers a downloaded update before Quit, restarting to install it on click', () => {
+  it('offers a downloaded update before Quit, on macOS as on Windows, restarting to install it on click', () => {
     const menu = input({ updateStatus: { state: 'ready-to-install', version: '1.2.0' } });
 
     const template = buildTrayMenuTemplate(menu);

@@ -3,7 +3,7 @@ import type { UpdateStatus } from "./index.models.js";
 import { updateNotice, updatesSection } from "./updateNotice.js";
 
 describe("updateNotice", () => {
-  it("offers a restart once a Windows update is ready to install", () => {
+  it("offers a restart once an update is ready to install, on macOS as on Windows", () => {
     expect(
       updateNotice({ status: { state: "ready-to-install", version: "1.3.0" }, dismissedVersion: null }),
     ).toEqual({
@@ -14,7 +14,7 @@ describe("updateNotice", () => {
     });
   });
 
-  it("offers a download, installed by hand, once a newer macOS release is out", () => {
+  it("offers a download, installed by hand, when the Mac app can't update itself", () => {
     expect(
       updateNotice({
         status: {
@@ -32,7 +32,7 @@ describe("updateNotice", () => {
     });
   });
 
-  it("offers Update for a newer version that isn't downloaded, because Automatic updates is off", () => {
+  it("offers Update for a newer version that isn't downloaded, because Automatic updates is off, on macOS as on Windows", () => {
     expect(
       updateNotice({ status: { state: "update-available", version: "1.3.0" }, dismissedVersion: null }),
     ).toEqual({
@@ -103,7 +103,7 @@ describe("updatesSection", () => {
     expect(updatesSection(status)).toEqual({ message, actionLabel: null, canCheck: true });
   });
 
-  it("offers Restart to update once a Windows update is ready to install", () => {
+  it("offers Restart to update once an update is ready to install, on macOS as on Windows", () => {
     expect(updatesSection({ state: "ready-to-install", version: "1.3.0" })).toEqual({
       message: "BingWall 1.3.0 is ready.",
       actionLabel: "Restart to update",
@@ -111,7 +111,7 @@ describe("updatesSection", () => {
     });
   });
 
-  it("offers Update for a newer version that isn't downloaded", () => {
+  it("offers Update for a newer version that isn't downloaded, on macOS as on Windows", () => {
     expect(updatesSection({ state: "update-available", version: "1.3.0" })).toEqual({
       message: "BingWall 1.3.0 is available.",
       actionLabel: "Update",
@@ -119,7 +119,7 @@ describe("updatesSection", () => {
     });
   });
 
-  it("offers Download once a newer macOS release is out", () => {
+  it("offers Download when the Mac app can't update itself", () => {
     expect(
       updatesSection({
         state: "download-available",

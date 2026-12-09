@@ -25,6 +25,10 @@ macOS may say "Apple could not verify “BingWall” is free of malware" the fir
    xattr -dr com.apple.quarantine /Applications/BingWall.app
    ```
 
-You have to do this again for each `.dmg` you download.
+You only have to do this once: after that, BingWall updates itself without the warning.
 
 Only do this if you trust BingWall. It collects no data and has no telemetry. It only talks to Bing (to fetch the daily image), to GitHub (to check for updates) and to your chosen search engine when you search. The code is all in the [BingWall repo](https://github.com/mrvonwyl/BingWall), so you can check it yourself.
+
+### Updates
+
+BingWall updates itself. When a new version is out, it downloads it in the background and offers **Restart to update** in its menu bar menu and main window; an update you ignore installs when you quit BingWall. If BingWall can't write to the folder it's in, it offers the release page instead.

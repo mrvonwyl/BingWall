@@ -1,13 +1,14 @@
 import type { FetchImpl } from './bing.models.js';
-import type { CheckOptions, Updates, UpdatesDeps, UpdateStatus } from './updates.models.js';
+import type { MacRelease } from './macAppSwapper.models.js';
+import type { CheckOptions, LatestRelease, Updates, UpdatesDeps, UpdateStatus } from './updates.models.js';
 
 const LATEST_RELEASE_URL = 'https://api.github.com/repos/mrvonwyl/BingWall/releases/latest';
 const VERSION_PATTERN = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
 // Owns the update status for both OSes. The only place that talks to electron-updater (Windows) or
-// checks GitHub's latest release (macOS, which can't update an unsigned app).
+// checks GitHub's latest release and decides when the Mac app swapper acts (macOS).
 export function createUpdates(deps: UpdatesDeps): Updates {
-  const { platform, isPackaged, updater, openExternal, prepareToQuit, logError } = deps;
+  const { platform, isPackaged, updater, macAppSwapper, openExternal, prepareToQuit, quit, logError } = deps;
   const isMac = platform === 'darwin';
   let autoUpdate = deps.autoUpdate;
   // Unpackaged (dev) runs never check: on Windows they never touch electron-updater, so they can't
@@ -18,11 +19,17 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   // Whether the user started the running check or joined it: only their checks' failures are shown.
   // False between checks, so an updater error outside a check stays silent too.
   let runningIsManual = false;
-  // macOS: the release page of the latest offered download, kept after the status moves on so a
+  // macOS fallback: the release page of the latest offered download, kept after the status moves on so a
   // Download item built from the offer still opens it.
   let offeredUrl: string | null = null;
   // The user chose Update on an available update: restart into it as soon as it has downloaded.
   let installWhenDownloaded = false;
+  // macOS: the newer release the latest check found that BingWall can update itself to.
+  let offeredRelease: MacRelease | null = null;
+  // macOS: the running download and unpacking of offeredRelease, if any.
+  let staging: Promise<void> | null = null;
+  // macOS: the swap helper has started, so quitting mustn't start a second one.
+  let swapStarted = false;
 
   function setStatus(next: UpdateStatus): void {
     if (JSON.stringify(next) === JSON.stringify(status)) {
@@ -97,10 +104,15 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   }
 
   async function runCheck(): Promise<UpdateStatus> {
+    // macOS: a check during a download waits for it rather than starting a second one.
+    if (staging) {
+      await staging;
+      return status;
+    }
     setStatus({ state: 'checking' });
     try {
       if (isMac) {
-        setStatus(await checkLatestRelease(deps.currentVersion, deps.fetchImpl));
+        await checkMac();
       } else {
         // Resolves once the check is done; a newer version then downloads in the background.
         await updater.checkForUpdates();
@@ -109,6 +121,51 @@ export function createUpdates(deps: UpdatesDeps): Updates {
       reportFailure(error);
     }
     return status;
+  }
+
+  // macOS: offers a newer release as BingWall can install it: downloaded in the background with Automatic
+  // updates on, offered for Update with it off, or as its release page when BingWall can't replace itself.
+  async function checkMac(): Promise<void> {
+    const latest = await checkLatestRelease(deps.currentVersion, deps.fetchImpl);
+    if (!latest) {
+      setStatus({ state: 'up-to-date' });
+      return;
+    }
+    // A downloaded update stays ready until it's installed; a newer release comes after that.
+    if (status.state === 'ready-to-install') {
+      return;
+    }
+    if (!latest.zipUrl || !(await macAppSwapper.canReplaceApp())) {
+      setStatus({ state: 'download-available', version: latest.version, url: latest.url });
+      return;
+    }
+    offeredRelease = { version: latest.version, zipUrl: latest.zipUrl };
+    if (autoUpdate) {
+      await stageOffered({ installAfter: false });
+    } else {
+      setStatus({ state: 'update-available', version: latest.version });
+    }
+  }
+
+  // macOS: downloads and unpacks offeredRelease, then offers it ready to install. A failure is reported like
+  // a failed check, and the next check tries again.
+  function stageOffered({ installAfter }: { installAfter: boolean }): Promise<void> {
+    const release = offeredRelease!;
+    installWhenDownloaded = installAfter;
+    setStatus({ state: 'downloading', version: release.version });
+    staging = macAppSwapper
+      .stage(release)
+      .then(() => {
+        setStatus({ state: 'ready-to-install', version: release.version });
+        if (installWhenDownloaded) {
+          installWhenDownloaded = false;
+          restartToInstall();
+        }
+      }, reportFailure)
+      .finally(() => {
+        staging = null;
+      });
+    return staging;
   }
 
   function install(): void {
@@ -120,23 +177,46 @@ export function createUpdates(deps: UpdatesDeps): Updates {
         downloadOffered({ installAfter: true });
         return;
     }
-    // macOS: the offer may have been replaced by a manual check's status since; its page still opens.
+    // macOS fallback: the offer may have been replaced by a manual check's status since; its page still opens.
     if (isMac && offeredUrl) {
       openExternal(offeredUrl);
     }
   }
 
-  // Only once the update has downloaded: quitAndInstall needs the downloaded file.
+  // Only once the update has downloaded: quitAndInstall and the swap need the downloaded files.
   function restartToInstall(): void {
+    if (isMac) {
+      if (swapStarted) {
+        return;
+      }
+      swapStarted = true;
+      macAppSwapper.swapOnExit({ relaunch: true });
+      prepareToQuit();
+      quit();
+      return;
+    }
     // Through the same quitting path as the tray's Quit, so the window closes instead of hiding to the tray.
     prepareToQuit();
     updater.quitAndInstall(true, true);
+  }
+
+  // macOS: install a downloaded update on quit, as electron-updater's autoInstallOnAppQuit does on Windows.
+  function appWillQuit(): void {
+    if (!isMac || swapStarted || !autoUpdate || status.state !== 'ready-to-install') {
+      return;
+    }
+    swapStarted = true;
+    macAppSwapper.swapOnExit({ relaunch: false });
   }
 
   // Downloads the update an `update-available` status offers. A failure is reported like a failed check,
   // and the next check offers the update again.
   function downloadOffered({ installAfter }: { installAfter: boolean }): void {
     if (status.state !== 'update-available') {
+      return;
+    }
+    if (isMac) {
+      void stageOffered({ installAfter });
       return;
     }
     installWhenDownloaded = installAfter;
@@ -146,12 +226,14 @@ export function createUpdates(deps: UpdatesDeps): Updates {
 
   function setAutoUpdate(enabled: boolean): void {
     autoUpdate = enabled;
-    // macOS can't update itself yet, and unpackaged runs never touch electron-updater.
-    if (isMac || !isPackaged) {
+    // Unpackaged runs never download, swap or touch electron-updater.
+    if (!isPackaged) {
       return;
     }
-    updater.autoDownload = enabled;
-    updater.autoInstallOnAppQuit = enabled;
+    if (!isMac) {
+      updater.autoDownload = enabled;
+      updater.autoInstallOnAppQuit = enabled;
+    }
     if (enabled) {
       downloadOffered({ installAfter: false });
     }
@@ -161,6 +243,7 @@ export function createUpdates(deps: UpdatesDeps): Updates {
     status: () => status,
     check,
     install,
+    appWillQuit,
     setAutoUpdate,
     onChange: (listener) => {
       listeners.add(listener);
@@ -169,9 +252,9 @@ export function createUpdates(deps: UpdatesDeps): Updates {
   };
 }
 
-// macOS: is the latest GitHub release newer than the running app? Throws when GitHub can't be reached
-// or answers with something unexpected.
-async function checkLatestRelease(currentVersion: string, fetchImpl: FetchImpl): Promise<UpdateStatus> {
+// macOS: the latest GitHub release if it is newer than the running app, else null. Throws when GitHub can't
+// be reached or answers with something unexpected.
+async function checkLatestRelease(currentVersion: string, fetchImpl: FetchImpl): Promise<LatestRelease | null> {
   const response = await fetchImpl(LATEST_RELEASE_URL);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
@@ -182,9 +265,21 @@ async function checkLatestRelease(currentVersion: string, fetchImpl: FetchImpl):
   if (!latest || !current || typeof release.html_url !== 'string') {
     throw new Error(`unexpected release ${JSON.stringify(release.tag_name)} for app version ${currentVersion}`);
   }
-  return isNewer(latest, current)
-    ? { state: 'download-available', version: latest.join('.'), url: release.html_url }
-    : { state: 'up-to-date' };
+  if (!isNewer(latest, current)) {
+    return null;
+  }
+  const version = latest.join('.');
+  return { version, url: release.html_url, zipUrl: findMacZip(release.assets, version) };
+}
+
+// The Mac app's `.zip` among a release's files, picked by the name the Mac build gives it.
+function findMacZip(assets: unknown, version: string): string | null {
+  if (!Array.isArray(assets)) {
+    return null;
+  }
+  const name = `BingWall-${version}-arm64.zip`;
+  const asset = assets.find((candidate) => candidate?.name === name && typeof candidate.browser_download_url === 'string');
+  return asset ? asset.browser_download_url : null;
 }
 
 function describeError(error: unknown): string {

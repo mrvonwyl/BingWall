@@ -13,7 +13,7 @@ export type UpdateNoticeInput = {
 };
 
 // The notice at the top of the main window. Its button runs install: restart into a downloaded update,
-// download an available one and then restart, or (macOS) open the release page.
+// download an available one and then restart, or (macOS fallback) open the release page.
 export type UpdateNotice = {
   // The offered version, which dismissing hides the notice for.
   version: string;
