@@ -5,7 +5,8 @@ export type TrayMenuActions = {
   open: () => void;
   refresh: () => void;
   openFolder: () => void;
-  // Acts on the update status: on Windows, restarts to install a downloaded update; on macOS, opens the release page of a release available for download.
+  // Acts on the update status: restarts into a downloaded update, downloads an available one and then
+  // restarts into it, or (macOS) opens the release page of a release available for download.
   installUpdate: () => void;
   quit: () => void;
 };

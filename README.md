@@ -41,8 +41,15 @@ You have to do this again after each update. The Mac build doesn't auto-update: 
 2. If SmartScreen shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
 3. Follow the installer.
 
-The Windows build updates itself. BingWall checks for a new version every hour and downloads it in the background, without a notification. Once it's downloaded, the tray menu offers **Restart to update to BingWall x.y.z**, and a notice at the top of the main window offers **Restart to update**: click either and BingWall installs the update silently, keeping your install folder, and reopens on the new version with your settings and history. If you ignore it, the update installs the next time you quit BingWall.
+The Windows build updates itself. BingWall checks for a new version every hour and downloads it in the background, without a notification. Once it's downloaded, the tray menu offers **Restart to update to BingWall x.y.z**, and a notice at the top of the main window offers **Restart to update**: click either and BingWall installs the update silently, keeping your install folder, and reopens on the new version with your settings and history. If you ignore it, the update installs the next time you quit BingWall. With **Automatic updates** off, see [Updates](#updates).
 
 ## Updates
 
 The settings pane's **Updates** section shows which version you're running and its update status. **Check for updates** checks right away instead of waiting for the hourly check.
+
+The **Automatic updates** switch in the same section is on by default. On Windows:
+
+- **On:** new versions download in the background and install when you restart to update or quit BingWall, as described above.
+- **Off:** BingWall still checks every hour and when you click Check for updates, and offers a new version in the main-window notice, the tray menu and the Updates section as **Update to BingWall x.y.z**. Nothing downloads until you click **Update**, which downloads the new version and then restarts into it. Quitting BingWall never installs anything.
+
+Switching it on while an update is offered starts the download right away. Switching it off after an update has downloaded keeps offering **Restart to update**, but quitting no longer installs it. On macOS the switch is kept but has no effect yet: BingWall still offers the release page.

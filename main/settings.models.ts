@@ -13,6 +13,8 @@ export type Settings = {
   searchEngine: SearchEngine;
   // Refreshes keep every stored image instead of trimming history to the newest 8.
   keepAllWallpapers: boolean;
+  // Updates download in the background and install on restart or quit. Off, an update is only offered.
+  autoUpdate: boolean;
 };
 
 // The settings as they were before an update and as it wrote them.
@@ -36,4 +38,5 @@ export const DEFAULT_SETTINGS: Settings = {
   startMinimized: true,
   searchEngine: 'google',
   keepAllWallpapers: false,
+  autoUpdate: true,
 };

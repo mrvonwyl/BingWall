@@ -31,6 +31,8 @@ export type Settings = {
   searchEngine: SearchEngine;
   // Refreshes keep every stored image instead of trimming history to the newest 8.
   keepAllWallpapers: boolean;
+  // Updates download in the background and install on restart or quit. Off, an update is only offered.
+  autoUpdate: boolean;
 };
 
 export type RefreshResultPayload =
@@ -54,9 +56,12 @@ export type UpdateStatus =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'up-to-date' }
-  // Windows: a newer version is downloading in the background.
+  // A newer version is known but not downloaded, because Automatic updates is off. Install downloads it,
+  // then restarts into it.
+  | { state: 'update-available'; version: string }
+  // A newer version is downloading: in the background, or because the user chose to update.
   | { state: 'downloading'; version: string }
-  // Windows: a newer version has downloaded and installs on restart.
+  // A newer version has downloaded and installs on restart (and on quit, while Automatic updates is on).
   | { state: 'ready-to-install'; version: string }
   // macOS: a newer release can be downloaded from its release page.
   | { state: 'download-available'; version: string; url: string }
@@ -96,7 +101,8 @@ export type BingWallAPI = {
   checkForUpdates: () => Promise<UpdateStatus>;
   // Called with each new update status, as main pushes it.
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => void;
-  // Windows: restart and install the downloaded update. macOS: open the latest release's page.
+  // Restarts into a downloaded update, downloads an available one and then restarts into it, or
+  // (macOS) opens the latest release's page.
   installUpdate: () => Promise<void>;
   // process.platform of the app, for platform-specific hints.
   platform: string;

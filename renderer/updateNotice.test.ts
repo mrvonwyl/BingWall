@@ -32,6 +32,23 @@ describe("updateNotice", () => {
     });
   });
 
+  it("offers Update for a newer version that isn't downloaded, because Automatic updates is off", () => {
+    expect(
+      updateNotice({ status: { state: "update-available", version: "1.3.0" }, dismissedVersion: null }),
+    ).toEqual({
+      version: "1.3.0",
+      message: "BingWall 1.3.0 is available.",
+      actionLabel: "Update",
+      hint: null,
+    });
+  });
+
+  it("stays hidden for an available update whose version was dismissed", () => {
+    expect(
+      updateNotice({ status: { state: "update-available", version: "1.3.0" }, dismissedVersion: "1.3.0" }),
+    ).toBeNull();
+  });
+
   it.each<UpdateStatus>([
     { state: "idle" },
     { state: "checking" },
@@ -90,6 +107,14 @@ describe("updatesSection", () => {
     expect(updatesSection({ state: "ready-to-install", version: "1.3.0" })).toEqual({
       message: "BingWall 1.3.0 is ready.",
       actionLabel: "Restart to update",
+      canCheck: true,
+    });
+  });
+
+  it("offers Update for a newer version that isn't downloaded", () => {
+    expect(updatesSection({ state: "update-available", version: "1.3.0" })).toEqual({
+      message: "BingWall 1.3.0 is available.",
+      actionLabel: "Update",
       canCheck: true,
     });
   });
