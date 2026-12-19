@@ -457,6 +457,25 @@ svg {
     0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
+/* The wallpaper on the desktop: a check badge in the corner, apart from the browsed thumbnail's ring. */
+.history-thumbnail.applied::after {
+  content: "\2713" / "";
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #000;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
 /* ---------- Settings pane ---------- */
 
 #settings-overlay {

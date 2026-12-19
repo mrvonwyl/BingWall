@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { WallpaperState } from './state.models.js';
+import { createSerialQueue } from './serialQueue.js';
+import type { WallpaperState, WallpaperStateUpdate } from './state.models.js';
 
 export async function readState(folder: string): Promise<WallpaperState | null> {
   try {
@@ -14,10 +15,18 @@ export async function readState(folder: string): Promise<WallpaperState | null> 
   }
 }
 
-export async function writeState(folder: string, state: WallpaperState): Promise<void> {
-  await fs.mkdir(folder, { recursive: true });
-  const target = path.join(folder, 'state.json');
-  const tempFile = `${target}.${process.pid}.tmp`;
-  await fs.writeFile(tempFile, JSON.stringify(state, null, 2), 'utf-8');
-  await fs.rename(tempFile, target);
+// The state is written from more than one place (a selection, a refresh). Each read-modify-write runs only
+// after the previous one finished, so none undoes another.
+const enqueue = createSerialQueue();
+
+// Merges `update` into the saved state.
+export function writeState(folder: string, update: WallpaperStateUpdate): Promise<void> {
+  return enqueue(async () => {
+    const next = { ...(await readState(folder)), ...update };
+    await fs.mkdir(folder, { recursive: true });
+    const target = path.join(folder, 'state.json');
+    const tempFile = `${target}.${process.pid}.tmp`;
+    await fs.writeFile(tempFile, JSON.stringify(next, null, 2), 'utf-8');
+    await fs.rename(tempFile, target);
+  });
 }

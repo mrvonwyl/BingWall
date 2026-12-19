@@ -36,17 +36,17 @@ export type Settings = {
 };
 
 export type RefreshResultPayload =
-  // `warning` is set when the refresh went ahead but some images failed to download.
-  | { ok: true; current: CurrentWallpaperPayload; warning?: string }
+  // `wallpaperChanged`: the refresh applied a wallpaper. `warning` is set when the refresh went ahead but
+  // some images failed to download.
+  | { ok: true; current: CurrentWallpaperPayload; wallpaperChanged: boolean; warning?: string }
   | { ok: false; error: string }
   // A newer refresh replaced this one and reports its own result; this one changes nothing.
   | { superseded: true };
 
 // Reply to select-wallpaper (null when the date isn't in history). A superseded request was replaced
 // by a newer one and changes nothing; an error leaves the previous wallpaper and selection in place.
-// `updatedSettings` is set when applying an older image turned daily auto-refresh off.
 export type SelectWallpaperReply =
-  | { status: 'applied'; current: CurrentWallpaperPayload; updatedSettings: Settings | null }
+  | { status: 'applied'; current: CurrentWallpaperPayload }
   | { status: 'superseded' }
   | { status: 'error'; error: string; message: string }
   | null;

@@ -5,7 +5,7 @@ import { buildImageFileName, isLockedError, resolveImagePath, storedImageFileNam
 import { MAX_RETAINED_ENTRIES } from './storage.models.js';
 import type { StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
-import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult } from './pipeline.models.js';
+import type { ImageJob, RunDailyUpdateDeps, RunDailyUpdateResult, TargetChoice } from './pipeline.models.js';
 
 // Once `deps.signal` aborts, the refresh writes no more files or metadata, makes no new apply, and rejects
 // with the signal's reason as soon as no file write is under way and an apply already sent (with its state
@@ -44,16 +44,17 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   // Handles every download's outcome from the start, so none counts as unhandled while the target is chosen.
   const landing = Promise.allSettled(jobs.map((job) => job.landed));
 
-  let target: ImageJob | undefined;
+  let choice: TargetChoice;
   try {
-    target = await pickTarget(jobs, deps);
+    choice = await pickTarget(jobs, deps);
   } catch (error) {
     // No file write may still be under way once the run settles.
     await landing;
     throw error;
   }
   // The apply goes out as soon as the target is on disk, while the other downloads carry on.
-  const applying = target ? applyWhenLanded(target, deps) : Promise.resolve(null);
+  const { target } = choice;
+  const applying = applyWhenLanded(choice, deps);
   // Awaited below; this only stops an early state-write failure from counting as unhandled meanwhile.
   applying.catch(() => undefined);
 
@@ -118,20 +119,38 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   };
 }
 
-// With daily auto-refresh on, the newest image. With it off, nothing changes unless the stored files are
-// being replaced (a market switch): then the selected date's new image, or the newest if that date isn't
-// among the new market's images. A selected date whose stored image turned out to be a different one is
-// re-applied too, so the desktop shows what the selection now holds.
-async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<ImageJob | undefined> {
-  if (deps.dailyAutoRefresh) {
-    return jobs[0];
-  }
+// The daily image is the newest one Bing returns. A daily image newer than the last handled daily date (or any,
+// with none recorded) is new: with daily auto-refresh on it is the target, and it counts as handled once
+// applied; with the setting off it counts as handled straight away, so turning the setting on later applies
+// nothing until the next new daily image. A daily image already handled is never applied again by this rule, so
+// a wallpaper picked since stays.
+//
+// Whatever the setting, a selected date whose stored image turned out to be a different one is re-applied, so
+// the desktop shows what the selection now holds. A market switch re-applies the selected date's new image, or
+// the newest if that date isn't among the new market's images, and marks the new market's daily image handled:
+// the switch already chose what to show.
+async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<TargetChoice> {
   const state = await deps.readState(deps.dataFolder);
+  const daily = jobs[0];
   const selected = jobs.find((job) => job.metadata.date === state?.selectedDate);
-  if (!deps.replaceExisting) {
-    return selected?.replacedStored ? selected : undefined;
+  if (deps.replaceExisting) {
+    await markDailyHandled(daily, deps);
+    return { target: selected ?? daily };
   }
-  return selected ?? jobs[0];
+  const lastHandled = state?.lastHandledDailyDate;
+  const isNewDaily = lastHandled === undefined || daily.metadata.date > lastHandled;
+  if (isNewDaily && deps.dailyAutoRefresh) {
+    return { target: daily, marksDailyHandled: { replacing: lastHandled } };
+  }
+  if (isNewDaily) {
+    await markDailyHandled(daily, deps);
+  }
+  return { target: selected?.replacedStored ? selected : undefined };
+}
+
+async function markDailyHandled(daily: ImageJob, deps: RunDailyUpdateDeps): Promise<void> {
+  deps.signal?.throwIfAborted();
+  await deps.writeState(deps.dataFolder, { lastHandledDailyDate: daily.metadata.date });
 }
 
 // The stored history with this run's downloads upserted by date, capped at the newest MAX_RETAINED_ENTRIES
@@ -234,7 +253,11 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): 
 }
 
 // Never rejects for a download failure: that is reported through the job's own `landed` promise.
-async function applyWhenLanded(target: ImageJob, deps: RunDailyUpdateDeps): Promise<{ outcome: ApplyOutcome } | null> {
+async function applyWhenLanded(choice: TargetChoice, deps: RunDailyUpdateDeps): Promise<{ outcome: ApplyOutcome } | null> {
+  const { target } = choice;
+  if (!target) {
+    return null;
+  }
   let imagePath: string;
   try {
     imagePath = await target.landed;
@@ -246,9 +269,25 @@ async function applyWhenLanded(target: ImageJob, deps: RunDailyUpdateDeps): Prom
   }
 
   const outcome = await deps.setWallpaper(imagePath);
+  const date = target.metadata.date;
   // Only an applied wallpaper is remembered, so the saved selection always matches the desktop.
   if (outcome.kind === 'applied') {
-    await deps.writeState(deps.dataFolder, { selectedDate: target.metadata.date });
+    const marker = (await stillMarksDailyHandled(choice, deps)) ? { lastHandledDailyDate: date } : {};
+    await deps.writeState(deps.dataFolder, { selectedDate: date, ...marker });
+  } else if (outcome.kind === 'superseded' && (await stillMarksDailyHandled(choice, deps))) {
+    // A newer apply, usually a pick, replaced the daily image's: that choice stands, so the daily image is
+    // handled and a later refresh doesn't override the pick with it.
+    await deps.writeState(deps.dataFolder, { lastHandledDailyDate: date });
   }
   return { outcome };
+}
+
+// Whether the applied or superseded target becomes the last handled daily date. Not once the marker has moved
+// since the target was chosen: a newer refresh, such as a market switch, wrote it and its date stands.
+async function stillMarksDailyHandled(choice: TargetChoice, deps: RunDailyUpdateDeps): Promise<boolean> {
+  if (!choice.marksDailyHandled) {
+    return false;
+  }
+  const state = await deps.readState(deps.dataFolder);
+  return state?.lastHandledDailyDate === choice.marksDailyHandled.replacing;
 }

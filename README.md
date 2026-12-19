@@ -1,6 +1,6 @@
 # BingWall
 
-BingWall is a small Windows and macOS desktop app that replaces the official Bing Wallpaper app. It downloads the daily Bing image, sets it as your desktop wallpaper, and keeps the last 8 images so you can browse them and pick one. Turn on **Keep all wallpapers** in the settings to keep every image instead and build up an archive in the data folder. A refresh deletes any other `.jpg` in the data folder, so don't store your own images there.
+BingWall is a small Windows and macOS desktop app that replaces the official Bing Wallpaper app. It downloads the daily Bing image, sets it as your desktop wallpaper, and keeps the last 8 images so you can browse them and pick one. Browsing the gallery previews an image in the window without touching your desktop; click a thumbnail (or press Enter) to set it as your wallpaper. Turn on **Keep all wallpapers** in the settings to keep every image instead and build up an archive in the data folder. A refresh deletes any other `.jpg` in the data folder, so don't store your own images there.
 
 ## Download
 

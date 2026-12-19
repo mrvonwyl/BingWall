@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { MARKETS } from './bing.models.js';
+import { createSerialQueue } from './serialQueue.js';
 import {
   DEFAULT_SETTINGS,
   SEARCH_ENGINES,
@@ -10,15 +11,9 @@ import {
   type SettingsUpdater,
 } from './settings.models.js';
 
-// Settings are changed from more than one place (the settings pane, an explicit selection turning daily
-// auto-refresh off). Each read-modify-write runs only after the previous one finished, so none undoes another.
-let settingsQueue: Promise<unknown> = Promise.resolve();
-
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const run = settingsQueue.then(task);
-  settingsQueue = run.catch(() => undefined);
-  return run;
-}
+// Each read-modify-write of the settings runs only after the previous one finished, so none undoes another,
+// and a read in order sees every change queued before it.
+const enqueue = createSerialQueue();
 
 // Resolves with the settings before and after the update, or null when the updater left them as they are.
 export function updateSettings(folder: string, update: SettingsUpdater): Promise<SettingsUpdate | null> {
