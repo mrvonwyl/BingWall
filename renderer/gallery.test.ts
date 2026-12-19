@@ -202,48 +202,48 @@ describe("gallery navigation", () => {
     const opened = openNavigation({ dates: DATES, currentDate: "2026-12-03" });
 
     it("requests an apply of a clicked thumbnail and browses to it", () => {
-      const { state, apply } = click(opened, 0);
-      expect(apply).toBe("2026-12-01");
+      const { state, applyDate } = click(opened, 0);
+      expect(applyDate).toBe("2026-12-01");
       expect(state).toMatchObject({ browsedIndex: 0, appliedIndex: 2 });
     });
 
     it("requests nothing when the applied image is clicked", () => {
       const browsedAway = browse(opened, { to: 4 });
-      const { state, apply } = click(browsedAway, 2);
-      expect(apply).toBeNull();
+      const { state, applyDate } = click(browsedAway, 2);
+      expect(applyDate).toBeNull();
       expect(state).toMatchObject({ browsedIndex: 2, appliedIndex: 2 });
     });
 
     it("requests the applied image when it is clicked while another image's apply is pending, so the last click wins", () => {
       const pending = click(opened, 0).state;
-      const { state, apply } = click(pending, 2);
-      expect(apply).toBe("2026-12-03");
+      const { state, applyDate } = click(pending, 2);
+      expect(applyDate).toBe("2026-12-03");
       expect(state).toMatchObject({ browsedIndex: 2, appliedIndex: 2 });
     });
 
     it("requests nothing again when the applied image is clicked once main answered the pending apply", () => {
       const answered = applyReplied(click(opened, 0).state, { status: "error" });
-      expect(click(answered, 2).apply).toBeNull();
+      expect(click(answered, 2).applyDate).toBeNull();
     });
 
     it("still requests the applied image when it is clicked while an apply is pending across a refresh", () => {
       const pending = click(opened, 0).state;
       const afterRefresh = refreshed(pending, { dates: DATES, currentDate: "2026-12-03", wallpaperChanged: false });
-      expect(click(afterRefresh, 2).apply).toBe("2026-12-03");
+      expect(click(afterRefresh, 2).applyDate).toBe("2026-12-03");
     });
 
     it("requests an apply of the browsed image on Enter/Space", () => {
-      const { state, apply } = activate(browse(opened, { by: 1 }));
-      expect(apply).toBe("2026-12-04");
+      const { state, applyDate } = activate(browse(opened, { by: 1 }));
+      expect(applyDate).toBe("2026-12-04");
       expect(state).toMatchObject({ browsedIndex: 3, appliedIndex: 2 });
     });
 
     it("requests nothing on Enter/Space while the applied image is browsed", () => {
-      expect(activate(opened).apply).toBeNull();
+      expect(activate(opened).applyDate).toBeNull();
     });
 
     it("requests nothing in an empty gallery", () => {
-      expect(activate(openNavigation({ dates: [], currentDate: undefined })).apply).toBeNull();
+      expect(activate(openNavigation({ dates: [], currentDate: undefined })).applyDate).toBeNull();
     });
   });
 

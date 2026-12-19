@@ -281,10 +281,10 @@ function centerBrowsed(animate: boolean): void {
 
 // Shows a click's or Enter/Space's new state and asks main to apply its image, if there is one.
 // Rapid clicks are coalesced by the applier (latest wins), so there's no debounce here.
-function requestApply({ state, apply }: ApplyRequest): void {
+function requestApply({ state, applyDate }: ApplyRequest): void {
   navigate(state);
-  if (apply !== null) {
-    void applyWallpaper(apply);
+  if (applyDate !== null) {
+    void applyWallpaper(applyDate);
   }
 }
 

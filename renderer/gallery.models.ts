@@ -60,11 +60,11 @@ export type WheelStep = {
 // is empty).
 export type ApplyRequest = {
   state: GalleryNavigation;
-  apply: string | null;
+  applyDate: string | null;
 };
 
 // Main's reply to the newest apply request (older replies are dropped before they get here).
-export type ApplyOutcome =
+export type ApplyReplyOutcome =
   // `currentDate`: the wallpaper now on the desktop, as main reports it.
   | { status: "applied"; currentDate: string | undefined }
   | { status: "error" }

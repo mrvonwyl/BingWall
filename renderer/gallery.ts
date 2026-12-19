@@ -1,5 +1,5 @@
 import type {
-  ApplyOutcome,
+  ApplyReplyOutcome,
   ApplyRequest,
   BrowseMove,
   GalleryNavigation,
@@ -79,8 +79,8 @@ export function wheel(state: GalleryNavigation, { deltaX, deltaY, deltaMode }: W
 export function click(state: GalleryNavigation, index: number): ApplyRequest {
   const next = browse(state, { to: index });
   const date = next.dates[next.browsedIndex];
-  const apply = date !== undefined && (next.browsedIndex !== next.appliedIndex || next.applyPending) ? date : null;
-  return { state: apply === null ? next : { ...next, applyPending: true }, apply };
+  const applyDate = date !== undefined && (next.browsedIndex !== next.appliedIndex || next.applyPending) ? date : null;
+  return { state: applyDate === null ? next : { ...next, applyPending: true }, applyDate };
 }
 
 // Enter/Space on the gallery: asks to apply the browsed image, unless it is already the applied image.
@@ -91,7 +91,7 @@ export function activate(state: GalleryNavigation): ApplyRequest {
 // The newest request is answered, so no apply is pending. Only a successful apply moves the applied
 // marker. A failed or superseded one leaves it: the desktop still shows the previous wallpaper, and the
 // browsed image stays where the user put it.
-export function applyReplied(state: GalleryNavigation, outcome: ApplyOutcome): GalleryNavigation {
+export function applyReplied(state: GalleryNavigation, outcome: ApplyReplyOutcome): GalleryNavigation {
   const answered = { ...state, applyPending: false };
   if (outcome.status !== "applied") {
     return answered;
