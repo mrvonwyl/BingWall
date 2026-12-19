@@ -1,6 +1,6 @@
 import type { FetchImpl, ImageResolution, Market, StoredImageMetadata } from './bing.models.js';
 import type { ApplyOutcome } from './applier/applier.models.js';
-import type { WallpaperState } from './state.models.js';
+import type { WallpaperState, WallpaperStateUpdate } from './state.models.js';
 
 export type RunDailyUpdateDeps = {
   fetchImpl: FetchImpl;
@@ -26,7 +26,8 @@ export type RunDailyUpdateDeps = {
   // Renames an image in the data folder; rejects with the file system's error code, e.g. ENOENT or EBUSY.
   renameImage: (folder: string, fromFileName: string, toFileName: string) => Promise<void>;
   readState: (folder: string) => Promise<WallpaperState | null>;
-  writeState: (folder: string, state: WallpaperState) => Promise<void>;
+  // Merges the update into the saved wallpaper state.
+  writeState: (folder: string, update: WallpaperStateUpdate) => Promise<void>;
   // Aborted when a newer refresh replaces this one.
   signal?: AbortSignal;
 };

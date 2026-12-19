@@ -7,6 +7,7 @@ import type { ApplyOutcome } from './applier/applier.models.js';
 import { ApplyFailedError } from './applier/applierHost.js';
 import { getCurrentWallpaper } from './currentWallpaper.js';
 import { getHistory } from './history.js';
+import type { WallpaperState, WallpaperStateUpdate } from './state.models.js';
 
 const sampleResponse: HPImageArchiveResponse = {
   images: [
@@ -649,7 +650,7 @@ describe('runDailyUpdate', () => {
       const store = {
         metadata: entries,
         files: new Set(entries.map((entry) => entry.fileName ?? `${entry.date}.jpg`)),
-        state: selectedDate ? { selectedDate } : null,
+        state: (selectedDate ? { selectedDate } : null) as WallpaperState | null,
       };
       const deps: Partial<RunDailyUpdateDeps> = {
         readMetadata: vi.fn(async () => store.metadata),
@@ -669,8 +670,8 @@ describe('runDailyUpdate', () => {
           store.files.add(to);
         }),
         readState: vi.fn(async () => store.state),
-        writeState: vi.fn(async (_folder: string, state: { selectedDate: string }) => {
-          store.state = state;
+        writeState: vi.fn(async (_folder: string, update: WallpaperStateUpdate) => {
+          store.state = { ...store.state, ...update };
         }),
       };
       return { store, deps };

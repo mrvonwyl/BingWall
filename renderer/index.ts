@@ -261,10 +261,6 @@ async function applySelection(): Promise<void> {
 
   const requestId = ++applyRequestId;
   const reply = await window.bingwall.selectWallpaper(item.metadata.date);
-  // Even a stale reply's settings change is already saved, so the settings pane shows it regardless.
-  if (reply?.status === "applied" && reply.updatedSettings) {
-    void syncSettings();
-  }
   // Stale replies and superseded requests change nothing: a newer request owns the outcome.
   if (!reply || requestId !== applyRequestId || reply.status === "superseded") {
     return;
@@ -461,8 +457,7 @@ function showSettings(next: Settings): void {
   }
 }
 
-// Settings change from here and from main (a selection turning auto-refresh off), and their replies
-// can arrive out of order. Main answers this read only after every change queued before it, so the
+// Several settings changes can be in flight at once, and their replies can arrive out of order. Main answers this read only after every change queued before it, so the
 // newest read is the saved settings; an older one that arrives late is ignored.
 async function syncSettings(): Promise<void> {
   const requestId = ++settingsRequestId;
