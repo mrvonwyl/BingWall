@@ -6,11 +6,13 @@ export type RunDailyUpdateDeps = {
   fetchImpl: FetchImpl;
   market: Market;
   // Re-download dates that are already stored, e.g. after switching market. The selected wallpaper is
-  // then re-applied from its new file even with daily auto-refresh off.
+  // then re-applied from its new file whatever the daily auto-refresh setting, and the new market's daily image
+  // counts as handled.
   replaceExisting: boolean;
   // Null means UHD.
   resolutionOverride: ImageResolution | null;
   dataFolder: string;
+  // Apply each new daily image once, the first time a refresh sees it.
   dailyAutoRefresh: boolean;
   // Keep every stored entry and image instead of trimming history to the newest MAX_RETAINED_ENTRIES.
   keepAllWallpapers: boolean;
@@ -48,4 +50,11 @@ export type ImageJob = {
   replacedStored: boolean;
   // Resolves with the image's path once it is on disk.
   landed: Promise<string>;
+};
+
+// What a refresh applies. `marksDailyHandled` is set when the target is a new daily image: its date becomes the
+// last handled daily date once it is applied.
+export type TargetChoice = {
+  target: ImageJob | undefined;
+  marksDailyHandled: boolean;
 };
