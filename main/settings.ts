@@ -10,8 +10,8 @@ import {
   type SettingsUpdater,
 } from './settings.models.js';
 
-// Settings are changed from more than one place (the settings pane, an explicit selection turning daily
-// auto-refresh off). Each read-modify-write runs only after the previous one finished, so none undoes another.
+// Each read-modify-write of the settings runs only after the previous one finished, so none undoes another,
+// and a read in order sees every change queued before it.
 let settingsQueue: Promise<unknown> = Promise.resolve();
 
 function enqueue<T>(task: () => Promise<T>): Promise<T> {

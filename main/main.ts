@@ -328,15 +328,13 @@ ipcMain.handle('select-wallpaper', async (_event, date: string) => {
     readMetadata,
     setWallpaper,
     writeState,
-    updateSettings,
-    logError: (message, error) => console.error(message, error),
   });
 
   switch (result?.status) {
     case undefined:
       return null;
     case 'applied':
-      return { status: 'applied', current: await toWallpaperPayload(result), updatedSettings: result.updatedSettings };
+      return { status: 'applied', current: await toWallpaperPayload(result) };
     case 'superseded':
       return { status: 'superseded' };
     case 'error':
