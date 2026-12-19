@@ -13,3 +13,45 @@ export type ThumbnailLoadWindow = {
   // How many thumbnails on each side of the selection get their image.
   radius: number;
 };
+
+// Where the gallery stands. The browsed image is where the strip is centred and what the window
+// previews; the applied image is what's on the desktop, as main last reported it. Moving through the
+// gallery changes only the browsed one. Transitions return a new state and carry every other field
+// along unchanged.
+export type GalleryNavigation = {
+  // The gallery's image dates (YYYY-MM-DD), oldest first, as the strip shows them.
+  dates: readonly string[];
+  // -1 when the gallery is empty.
+  browsedIndex: number;
+  // -1 when the applied wallpaper isn't in the gallery (or nothing is applied).
+  appliedIndex: number;
+};
+
+export type GalleryOpening = {
+  dates: readonly string[];
+  // Date of the wallpaper on the desktop; undefined when there is none.
+  currentDate: string | undefined;
+};
+
+// A browse move: a number of images (negative is older, positive newer) or straight to an index.
+export type BrowseMove = { by: number } | { to: number };
+
+// The result of a click or Enter/Space: the new state, and the date to ask main to apply, or null
+// when there's nothing to apply (the image is already applied, or the gallery is empty).
+export type ApplyRequest = {
+  state: GalleryNavigation;
+  apply: string | null;
+};
+
+// Main's reply to the newest apply request (older replies are dropped before they get here).
+export type ApplyOutcome =
+  // `currentDate`: the wallpaper now on the desktop, as main reports it.
+  | { status: "applied"; currentDate: string | undefined }
+  | { status: "error" }
+  | { status: "superseded" };
+
+// A successful refresh: the rebuilt gallery and the wallpaper main now reports.
+export type RefreshOutcome = GalleryOpening & {
+  // The refresh applied a wallpaper (main's `wallpaperChanged`).
+  wallpaperChanged: boolean;
+};
