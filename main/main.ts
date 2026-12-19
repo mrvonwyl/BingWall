@@ -231,7 +231,7 @@ async function toWallpaperPayload(result: CurrentWallpaperResult) {
 
 // Mirrors RefreshResultPayload in preload.models.cts and renderer/index.models.ts.
 type RefreshResult =
-  | { ok: true; current: Awaited<ReturnType<typeof toWallpaperPayload>>; warning?: string }
+  | { ok: true; current: Awaited<ReturnType<typeof toWallpaperPayload>>; wallpaperChanged: boolean; warning?: string }
   | { ok: false; error: string }
   | { superseded: true };
 
@@ -272,9 +272,9 @@ async function performRefresh(replaceExisting = false): Promise<RefreshResult> {
       // A newer refresh replaced this one and pushes its own result; this one reports nothing.
       return { superseded: true };
     }
-    const { failedDates } = outcome.value;
+    const { failedDates, wallpaperChanged } = outcome.value;
     const current = await getCurrentWallpaper({ dataFolder: getDataFolder(), readMetadata, readState });
-    result = { ok: true, current: await toWallpaperPayload(current) };
+    result = { ok: true, current: await toWallpaperPayload(current), wallpaperChanged };
     if (failedDates.length > 0) {
       console.warn('BingWall: some images failed to download', failedDates);
       result.warning = describePartialDownloadFailure(failedDates);
