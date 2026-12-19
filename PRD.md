@@ -64,7 +64,7 @@ The user likes Bing's daily wallpaper concept (image + description/copyright met
 - Clicking a thumbnail applies it as the desktop wallpaper and browses to it; Enter/Space applies the browsed image. Clicking or activating the image that's already applied does nothing
 - The strip marks the applied image ("current wallpaper", exposed as `aria-current`) separately from the browsed one. The marker moves only once main reports the apply succeeded; a failed apply shows its error and leaves both the marker and the browsed position in place
 - The strip opens browsed to the applied image. After a refresh it stays on the browsed date, unless the refresh changed the wallpaper or that date left history: then it moves to the applied image
-- A "Daily auto-refresh" setting (default on) governs whether a genuine new daily image automatically overrides a manual selection; when off, manual selection persists until the user changes it
+- A "Daily auto-refresh" setting (default on) applies each new daily image once: the first time BingWall sees a newer image for the selected market (at the first start of the day, or the next refresh after the day changes), it sets it as the wallpaper. A wallpaper the user picks stays until the next new daily image; later refreshes the same day leave it alone. When off, BingWall never applies a new daily image by itself. Only the settings toggle changes this setting; selecting a wallpaper never does
 
 ### App lifecycle
 - Runs tray-resident; minimizing/closing the window keeps the app running in the tray
