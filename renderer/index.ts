@@ -8,6 +8,7 @@ import {
   refreshed,
   stripOffset,
   thumbnailsToLoad,
+  wheel,
 } from "./gallery.js";
 import type { ApplyRequest, BrowseMove, GalleryNavigation } from "./gallery.models.js";
 import { needsTrimConfirmation } from "./keepAllWallpapers.js";
@@ -346,6 +347,16 @@ function renderGalleryControls(): void {
     event.preventDefault();
     navigate(browse(nav, move));
   });
+
+  // The wheel browses like ◀/▶ anywhere over the gallery bar, arrows included, and scrolls nothing else.
+  byId("history").addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      navigate(wheel(nav, event).state);
+    },
+    { passive: false },
+  );
 
   new ResizeObserver(() => centerBrowsed(false)).observe(viewportEl);
 }

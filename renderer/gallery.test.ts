@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { activate, applyReplied, browse, click, openNavigation, refreshed, stripOffset, thumbnailsToLoad } from "./gallery.js";
+import {
+  activate,
+  applyReplied,
+  browse,
+  click,
+  openNavigation,
+  refreshed,
+  stripOffset,
+  thumbnailsToLoad,
+  wheel,
+} from "./gallery.js";
 
 describe("stripOffset", () => {
   it("pins the strip to the right when the newest image is selected", () => {
@@ -92,6 +102,99 @@ describe("gallery navigation", () => {
     it("stays empty when the gallery is empty", () => {
       const empty = openNavigation({ dates: [], currentDate: undefined });
       expect(browse(empty, { by: 1 }).browsedIndex).toBe(-1);
+    });
+  });
+
+  describe("mouse wheel", () => {
+    const opened = openNavigation({ dates: DATES, currentDate: "2026-12-03" });
+    // One notch of a standard mouse wheel, as Chromium reports it in pixel mode.
+    const NOTCH = 100;
+
+    it("steps one image newer per notch down and one older per notch up, without moving the applied image", () => {
+      const down = wheel(opened, { deltaX: 0, deltaY: NOTCH, deltaMode: 0 });
+      expect(down.steps).toBe(1);
+      expect(down.state).toMatchObject({ browsedIndex: 3, appliedIndex: 2 });
+
+      const up = wheel(opened, { deltaX: 0, deltaY: -NOTCH, deltaMode: 0 });
+      expect(up.steps).toBe(-1);
+      expect(up.state).toMatchObject({ browsedIndex: 1, appliedIndex: 2 });
+    });
+
+    it("adds up small trackpad deltas into one step instead of stepping on every event", () => {
+      let state = opened;
+      const steps: number[] = [];
+      for (const deltaY of [30, 30, 30, 30]) {
+        const result = wheel(state, { deltaX: 0, deltaY, deltaMode: 0 });
+        steps.push(result.steps);
+        state = result.state;
+      }
+      expect(steps).toEqual([0, 0, 0, 1]);
+      expect(state.browsedIndex).toBe(3);
+    });
+
+    it("steps one image per notch when a notch reports more than the standard travel", () => {
+      // Display scaling or a higher Windows "lines per notch" setting makes a notch report e.g. 125px.
+      const dates = Array.from({ length: 10 }, (_, day) => `2026-11-${String(day + 1).padStart(2, "0")}`);
+      let state = openNavigation({ dates, currentDate: dates[0] });
+      const steps: number[] = [];
+      for (let notch = 0; notch < 4; notch++) {
+        const result = wheel(state, { deltaX: 0, deltaY: 125, deltaMode: 0 });
+        steps.push(result.steps);
+        state = result.state;
+      }
+      expect(steps).toEqual([1, 1, 1, 1]);
+      expect(state.browsedIndex).toBe(4);
+    });
+
+    it("starts the count afresh when the direction flips", () => {
+      // 90px down, then 90px up: the up swipe must not first pay back the 90px down.
+      const down = wheel(opened, { deltaX: 0, deltaY: 90, deltaMode: 0 }).state;
+      const upOnce = wheel(down, { deltaX: 0, deltaY: -90, deltaMode: 0 });
+      expect(upOnce.steps).toBe(0);
+      const upTwice = wheel(upOnce.state, { deltaX: 0, deltaY: -20, deltaMode: 0 });
+      expect(upTwice.steps).toBe(-1);
+      expect(upTwice.state.browsedIndex).toBe(1);
+    });
+
+    it("steps on a horizontal swipe too: right is newer, left is older", () => {
+      expect(wheel(opened, { deltaX: NOTCH, deltaY: 0, deltaMode: 0 }).state.browsedIndex).toBe(3);
+      expect(wheel(opened, { deltaX: -NOTCH, deltaY: 0, deltaMode: 0 }).state.browsedIndex).toBe(1);
+    });
+
+    it("steps one image per notch in line mode (three lines a notch)", () => {
+      const result = wheel(opened, { deltaX: 0, deltaY: 3, deltaMode: 1 });
+      expect(result.steps).toBe(1);
+      expect(wheel(opened, { deltaX: 0, deltaY: -3, deltaMode: 1 }).steps).toBe(-1);
+    });
+
+    it("steps one image per notch in page mode (one page a notch)", () => {
+      expect(wheel(opened, { deltaX: 0, deltaY: 1, deltaMode: 2 }).steps).toBe(1);
+      expect(wheel(opened, { deltaX: 0, deltaY: -1, deltaMode: 2 }).steps).toBe(-1);
+    });
+
+    it("adds up single-line events into a step", () => {
+      let state = opened;
+      let steps = 0;
+      for (let event = 0; event < 3; event++) {
+        const result = wheel(state, { deltaX: 0, deltaY: 1, deltaMode: 1 });
+        steps += result.steps;
+        state = result.state;
+      }
+      expect(steps).toBe(1);
+    });
+
+    it("stops at the oldest and newest image instead of wrapping", () => {
+      const atNewest = browse(opened, { to: 4 });
+      const pastNewest = wheel(atNewest, { deltaX: 0, deltaY: NOTCH, deltaMode: 0 });
+      expect(pastNewest.steps).toBe(0);
+      expect(pastNewest.state.browsedIndex).toBe(4);
+
+      const atOldest = browse(opened, { to: 0 });
+      const pastOldest = wheel(atOldest, { deltaX: 0, deltaY: -NOTCH, deltaMode: 0 });
+      expect(pastOldest.steps).toBe(0);
+      expect(pastOldest.state.browsedIndex).toBe(0);
+
+      expect(wheel(opened, { deltaX: 0, deltaY: 10 * NOTCH, deltaMode: 0 }).state.browsedIndex).toBe(4);
     });
   });
 
