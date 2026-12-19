@@ -281,10 +281,10 @@ function centerBrowsed(animate: boolean): void {
 
 // Shows a click's or Enter/Space's new state and asks main to apply its image, if there is one.
 // Rapid clicks are coalesced by the applier (latest wins), so there's no debounce here.
-function requestApply({ state, apply }: ApplyRequest): void {
+function requestApply({ state, applyDate }: ApplyRequest): void {
   navigate(state);
-  if (apply !== null) {
-    void applyWallpaper(apply);
+  if (applyDate !== null) {
+    void applyWallpaper(applyDate);
   }
 }
 
@@ -292,7 +292,12 @@ async function applyWallpaper(date: string): Promise<void> {
   const requestId = ++applyRequestId;
   const reply = await window.bingwall.selectWallpaper(date);
   // Stale replies change nothing: the newest request owns the outcome.
-  if (!reply || requestId !== applyRequestId) {
+  if (requestId !== applyRequestId) {
+    return;
+  }
+  if (!reply) {
+    // The date left history, so nothing was applied: like a superseded apply, it only answers the request.
+    navigate(applyReplied(nav, { status: "superseded" }));
     return;
   }
 
@@ -512,8 +517,9 @@ function showSettings(next: Settings): void {
   }
 }
 
-// Several settings changes can be in flight at once, and their replies can arrive out of order. Main answers this read only after every change queued before it, so the
-// newest read is the saved settings; an older one that arrives late is ignored.
+// Several settings changes can be in flight at once, and their replies can arrive out of order. Main answers
+// this read only after every change queued before it, so the newest read is the saved settings; an older one
+// that arrives late is ignored.
 async function syncSettings(): Promise<void> {
   const requestId = ++settingsRequestId;
   const latest = await window.bingwall.getSettings();

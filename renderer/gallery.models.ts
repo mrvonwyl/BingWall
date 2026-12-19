@@ -27,6 +27,9 @@ export type GalleryNavigation = {
   appliedIndex: number;
   // Wheel travel in pixels (negative is older) not yet turned into a browse step.
   wheelAccumulator: number;
+  // An apply request is out and main hasn't answered the newest one yet, so the desktop may still change
+  // away from the applied image.
+  applyPending: boolean;
 };
 
 export type GalleryOpening = {
@@ -38,11 +41,15 @@ export type GalleryOpening = {
 // A browse move: a number of images (negative is older, positive newer) or straight to an index.
 export type BrowseMove = { by: number } | { to: number };
 
+// The units of a wheel event's deltas: WheelEvent.deltaMode's values (the DOM's DOM_DELTA_PIXEL, _LINE and
+// _PAGE), spelt out here because the gallery module doesn't depend on the DOM.
+export const WHEEL_DELTA_MODE = { pixel: 0, line: 1, page: 2 } as const;
+
 // A wheel event's deltas, as the DOM reports them. Positive is down/right (newer images).
 export type WheelDelta = {
   deltaX: number;
   deltaY: number;
-  // WheelEvent.deltaMode: 0 pixels, 1 lines, 2 pages.
+  // One of WHEEL_DELTA_MODE; any other value counts as pixels.
   deltaMode: number;
 };
 
@@ -53,14 +60,15 @@ export type WheelStep = {
 };
 
 // The result of a click or Enter/Space: the new state, and the date to ask main to apply, or null
-// when there's nothing to apply (the image is already applied, or the gallery is empty).
+// when there's nothing to apply (the image is already applied with no other apply pending, or the gallery
+// is empty).
 export type ApplyRequest = {
   state: GalleryNavigation;
-  apply: string | null;
+  applyDate: string | null;
 };
 
 // Main's reply to the newest apply request (older replies are dropped before they get here).
-export type ApplyOutcome =
+export type ApplyReplyOutcome =
   // `currentDate`: the wallpaper now on the desktop, as main reports it.
   | { status: "applied"; currentDate: string | undefined }
   | { status: "error" }

@@ -1494,6 +1494,70 @@ describe('runDailyUpdate', () => {
       expect(later.setWallpaper).not.toHaveBeenCalled();
     });
 
+    it('keeps a market switch\'s marker when the refresh it replaced has its daily apply superseded by the switch\'s', async () => {
+      const memory = memoryStore([storedEntry('2026-08-15')], '2026-08-15', '2026-08-15');
+      const replacedApply = deferred<ApplyOutcome>();
+      const controller = new AbortController();
+      const replaced = buildDeps({
+        ...memory.deps,
+        dailyAutoRefresh: true,
+        fetchImpl: bingShows('2026-08-16', '2026-08-15'),
+        setWallpaper: vi.fn(() => replacedApply.promise),
+        signal: controller.signal,
+      });
+      const replacedRun = runDailyUpdate(replaced);
+      await vi.waitFor(() => expect(replaced.setWallpaper).toHaveBeenCalled());
+
+      // The switch aborts the refresh in flight; its own apply supersedes that refresh's daily apply.
+      controller.abort();
+      const switched = buildDeps({
+        ...memory.deps,
+        dailyAutoRefresh: true,
+        replaceExisting: true,
+        fetchImpl: bingShows('2026-08-17', '2026-08-16', '2026-08-15'),
+        setWallpaper: vi.fn(async (): Promise<ApplyOutcome> => {
+          replacedApply.resolve({ kind: 'superseded' });
+          return { kind: 'applied' };
+        }),
+      });
+      await runDailyUpdate(switched);
+      await expect(replacedRun).rejects.toThrow();
+
+      expect(memory.store.state).toEqual({ selectedDate: '2026-08-15', lastHandledDailyDate: '2026-08-17' });
+    });
+
+    it('keeps a market switch\'s marker when the refresh it replaced has its daily image applied after the switch marked its own', async () => {
+      const memory = memoryStore([storedEntry('2026-08-15')], '2026-08-15', '2026-08-15');
+      const replacedApply = deferred<ApplyOutcome>();
+      const controller = new AbortController();
+      const replaced = buildDeps({
+        ...memory.deps,
+        dailyAutoRefresh: true,
+        fetchImpl: bingShows('2026-08-16', '2026-08-15'),
+        setWallpaper: vi.fn(() => replacedApply.promise),
+        signal: controller.signal,
+      });
+      const replacedRun = runDailyUpdate(replaced);
+      await vi.waitFor(() => expect(replaced.setWallpaper).toHaveBeenCalled());
+
+      // The replaced refresh's apply lands, and records itself, just before the switch's own apply goes out.
+      controller.abort();
+      const switched = buildDeps({
+        ...memory.deps,
+        dailyAutoRefresh: true,
+        replaceExisting: true,
+        fetchImpl: bingShows('2026-08-17', '2026-08-16', '2026-08-15'),
+        setWallpaper: vi.fn(async (): Promise<ApplyOutcome> => {
+          replacedApply.resolve({ kind: 'applied' });
+          await expect(replacedRun).rejects.toThrow();
+          return { kind: 'applied' };
+        }),
+      });
+      await runDailyUpdate(switched);
+
+      expect(memory.store.state).toEqual({ selectedDate: '2026-08-15', lastHandledDailyDate: '2026-08-17' });
+    });
+
     it('re-applies the selected date\'s new image on a market switch and marks the new market\'s daily image handled', async () => {
       const memory = memoryStore([storedEntry('2026-08-15'), storedEntry('2026-08-14')], '2026-08-14', '2026-08-15');
       // The new market already shows the 16th; its images replace the stored ones.

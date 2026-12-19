@@ -12,6 +12,7 @@ import { downloadWallpaper } from './download.js';
 import { shouldOpenExternally } from './externalLinks.js';
 import { getHistory } from './history.js';
 import { createMacAppSwapper } from './macAppSwapper.js';
+import type { RefreshResult, WallpaperPayload } from './main.models.js';
 import { runDailyUpdate } from './pipeline.js';
 import type { RunDailyUpdateResult } from './pipeline.models.js';
 import { describePartialDownloadFailure, describeRefreshError } from './refreshError.js';
@@ -221,19 +222,13 @@ async function toImageUrl(imagePath: string): Promise<string> {
   }
 }
 
-async function toWallpaperPayload(result: CurrentWallpaperResult) {
+async function toWallpaperPayload(result: CurrentWallpaperResult): Promise<WallpaperPayload> {
   if (!result) {
     return null;
   }
 
   return { metadata: result.metadata, imageUrl: await toImageUrl(result.imagePath) };
 }
-
-// Mirrors RefreshResultPayload in preload.models.cts and renderer/index.models.ts.
-type RefreshResult =
-  | { ok: true; current: Awaited<ReturnType<typeof toWallpaperPayload>>; wallpaperChanged: boolean; warning?: string }
-  | { ok: false; error: string }
-  | { superseded: true };
 
 async function refreshWallpaper({ replaceExisting, signal }: RefreshRun): Promise<RunDailyUpdateResult> {
   const settings = await readSettings(getDataFolder());

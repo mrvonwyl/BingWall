@@ -10,6 +10,7 @@ import {
   thumbnailsToLoad,
   wheel,
 } from "./gallery.js";
+import { WHEEL_DELTA_MODE } from "./gallery.models.js";
 
 describe("stripOffset", () => {
   it("pins the strip to the right when the newest image is selected", () => {
@@ -111,11 +112,11 @@ describe("gallery navigation", () => {
     const NOTCH = 100;
 
     it("steps one image newer per notch down and one older per notch up, without moving the applied image", () => {
-      const down = wheel(opened, { deltaX: 0, deltaY: NOTCH, deltaMode: 0 });
+      const down = wheel(opened, { deltaX: 0, deltaY: NOTCH, deltaMode: WHEEL_DELTA_MODE.pixel });
       expect(down.steps).toBe(1);
       expect(down.state).toMatchObject({ browsedIndex: 3, appliedIndex: 2 });
 
-      const up = wheel(opened, { deltaX: 0, deltaY: -NOTCH, deltaMode: 0 });
+      const up = wheel(opened, { deltaX: 0, deltaY: -NOTCH, deltaMode: WHEEL_DELTA_MODE.pixel });
       expect(up.steps).toBe(-1);
       expect(up.state).toMatchObject({ browsedIndex: 1, appliedIndex: 2 });
     });
@@ -124,7 +125,7 @@ describe("gallery navigation", () => {
       let state = opened;
       const steps: number[] = [];
       for (const deltaY of [30, 30, 30, 30]) {
-        const result = wheel(state, { deltaX: 0, deltaY, deltaMode: 0 });
+        const result = wheel(state, { deltaX: 0, deltaY, deltaMode: WHEEL_DELTA_MODE.pixel });
         steps.push(result.steps);
         state = result.state;
       }
@@ -138,7 +139,7 @@ describe("gallery navigation", () => {
       let state = openNavigation({ dates, currentDate: dates[0] });
       const steps: number[] = [];
       for (let notch = 0; notch < 4; notch++) {
-        const result = wheel(state, { deltaX: 0, deltaY: 125, deltaMode: 0 });
+        const result = wheel(state, { deltaX: 0, deltaY: 125, deltaMode: WHEEL_DELTA_MODE.pixel });
         steps.push(result.steps);
         state = result.state;
       }
@@ -148,35 +149,35 @@ describe("gallery navigation", () => {
 
     it("starts the count afresh when the direction flips", () => {
       // 90px down, then 90px up: the up swipe must not first pay back the 90px down.
-      const down = wheel(opened, { deltaX: 0, deltaY: 90, deltaMode: 0 }).state;
-      const upOnce = wheel(down, { deltaX: 0, deltaY: -90, deltaMode: 0 });
+      const down = wheel(opened, { deltaX: 0, deltaY: 90, deltaMode: WHEEL_DELTA_MODE.pixel }).state;
+      const upOnce = wheel(down, { deltaX: 0, deltaY: -90, deltaMode: WHEEL_DELTA_MODE.pixel });
       expect(upOnce.steps).toBe(0);
-      const upTwice = wheel(upOnce.state, { deltaX: 0, deltaY: -20, deltaMode: 0 });
+      const upTwice = wheel(upOnce.state, { deltaX: 0, deltaY: -20, deltaMode: WHEEL_DELTA_MODE.pixel });
       expect(upTwice.steps).toBe(-1);
       expect(upTwice.state.browsedIndex).toBe(1);
     });
 
     it("steps on a horizontal swipe too: right is newer, left is older", () => {
-      expect(wheel(opened, { deltaX: NOTCH, deltaY: 0, deltaMode: 0 }).state.browsedIndex).toBe(3);
-      expect(wheel(opened, { deltaX: -NOTCH, deltaY: 0, deltaMode: 0 }).state.browsedIndex).toBe(1);
+      expect(wheel(opened, { deltaX: NOTCH, deltaY: 0, deltaMode: WHEEL_DELTA_MODE.pixel }).state.browsedIndex).toBe(3);
+      expect(wheel(opened, { deltaX: -NOTCH, deltaY: 0, deltaMode: WHEEL_DELTA_MODE.pixel }).state.browsedIndex).toBe(1);
     });
 
     it("steps one image per notch in line mode (three lines a notch)", () => {
-      const result = wheel(opened, { deltaX: 0, deltaY: 3, deltaMode: 1 });
+      const result = wheel(opened, { deltaX: 0, deltaY: 3, deltaMode: WHEEL_DELTA_MODE.line });
       expect(result.steps).toBe(1);
-      expect(wheel(opened, { deltaX: 0, deltaY: -3, deltaMode: 1 }).steps).toBe(-1);
+      expect(wheel(opened, { deltaX: 0, deltaY: -3, deltaMode: WHEEL_DELTA_MODE.line }).steps).toBe(-1);
     });
 
     it("steps one image per notch in page mode (one page a notch)", () => {
-      expect(wheel(opened, { deltaX: 0, deltaY: 1, deltaMode: 2 }).steps).toBe(1);
-      expect(wheel(opened, { deltaX: 0, deltaY: -1, deltaMode: 2 }).steps).toBe(-1);
+      expect(wheel(opened, { deltaX: 0, deltaY: 1, deltaMode: WHEEL_DELTA_MODE.page }).steps).toBe(1);
+      expect(wheel(opened, { deltaX: 0, deltaY: -1, deltaMode: WHEEL_DELTA_MODE.page }).steps).toBe(-1);
     });
 
     it("adds up single-line events into a step", () => {
       let state = opened;
       let steps = 0;
       for (let event = 0; event < 3; event++) {
-        const result = wheel(state, { deltaX: 0, deltaY: 1, deltaMode: 1 });
+        const result = wheel(state, { deltaX: 0, deltaY: 1, deltaMode: WHEEL_DELTA_MODE.line });
         steps += result.steps;
         state = result.state;
       }
@@ -185,16 +186,16 @@ describe("gallery navigation", () => {
 
     it("stops at the oldest and newest image instead of wrapping", () => {
       const atNewest = browse(opened, { to: 4 });
-      const pastNewest = wheel(atNewest, { deltaX: 0, deltaY: NOTCH, deltaMode: 0 });
+      const pastNewest = wheel(atNewest, { deltaX: 0, deltaY: NOTCH, deltaMode: WHEEL_DELTA_MODE.pixel });
       expect(pastNewest.steps).toBe(0);
       expect(pastNewest.state.browsedIndex).toBe(4);
 
       const atOldest = browse(opened, { to: 0 });
-      const pastOldest = wheel(atOldest, { deltaX: 0, deltaY: -NOTCH, deltaMode: 0 });
+      const pastOldest = wheel(atOldest, { deltaX: 0, deltaY: -NOTCH, deltaMode: WHEEL_DELTA_MODE.pixel });
       expect(pastOldest.steps).toBe(0);
       expect(pastOldest.state.browsedIndex).toBe(0);
 
-      expect(wheel(opened, { deltaX: 0, deltaY: 10 * NOTCH, deltaMode: 0 }).state.browsedIndex).toBe(4);
+      expect(wheel(opened, { deltaX: 0, deltaY: 10 * NOTCH, deltaMode: WHEEL_DELTA_MODE.pixel }).state.browsedIndex).toBe(4);
     });
   });
 
@@ -202,30 +203,48 @@ describe("gallery navigation", () => {
     const opened = openNavigation({ dates: DATES, currentDate: "2026-12-03" });
 
     it("requests an apply of a clicked thumbnail and browses to it", () => {
-      const { state, apply } = click(opened, 0);
-      expect(apply).toBe("2026-12-01");
+      const { state, applyDate } = click(opened, 0);
+      expect(applyDate).toBe("2026-12-01");
       expect(state).toMatchObject({ browsedIndex: 0, appliedIndex: 2 });
     });
 
     it("requests nothing when the applied image is clicked", () => {
       const browsedAway = browse(opened, { to: 4 });
-      const { state, apply } = click(browsedAway, 2);
-      expect(apply).toBeNull();
+      const { state, applyDate } = click(browsedAway, 2);
+      expect(applyDate).toBeNull();
       expect(state).toMatchObject({ browsedIndex: 2, appliedIndex: 2 });
     });
 
+    it("requests the applied image when it is clicked while another image's apply is pending, so the last click wins", () => {
+      const pending = click(opened, 0).state;
+      const { state, applyDate } = click(pending, 2);
+      expect(applyDate).toBe("2026-12-03");
+      expect(state).toMatchObject({ browsedIndex: 2, appliedIndex: 2 });
+    });
+
+    it("requests nothing again when the applied image is clicked once main answered the pending apply", () => {
+      const answered = applyReplied(click(opened, 0).state, { status: "error" });
+      expect(click(answered, 2).applyDate).toBeNull();
+    });
+
+    it("still requests the applied image when it is clicked while an apply is pending across a refresh", () => {
+      const pending = click(opened, 0).state;
+      const afterRefresh = refreshed(pending, { dates: DATES, currentDate: "2026-12-03", wallpaperChanged: false });
+      expect(click(afterRefresh, 2).applyDate).toBe("2026-12-03");
+    });
+
     it("requests an apply of the browsed image on Enter/Space", () => {
-      const { state, apply } = activate(browse(opened, { by: 1 }));
-      expect(apply).toBe("2026-12-04");
+      const { state, applyDate } = activate(browse(opened, { by: 1 }));
+      expect(applyDate).toBe("2026-12-04");
       expect(state).toMatchObject({ browsedIndex: 3, appliedIndex: 2 });
     });
 
     it("requests nothing on Enter/Space while the applied image is browsed", () => {
-      expect(activate(opened).apply).toBeNull();
+      expect(activate(opened).applyDate).toBeNull();
     });
 
     it("requests nothing in an empty gallery", () => {
-      expect(activate(openNavigation({ dates: [], currentDate: undefined })).apply).toBeNull();
+      expect(activate(openNavigation({ dates: [], currentDate: undefined })).applyDate).toBeNull();
     });
   });
 
