@@ -25,6 +25,8 @@ export type GalleryNavigation = {
   browsedIndex: number;
   // -1 when the applied wallpaper isn't in the gallery (or nothing is applied).
   appliedIndex: number;
+  // Wheel travel in pixels (negative is older) not yet turned into a browse step.
+  wheelAccumulator: number;
 };
 
 export type GalleryOpening = {
@@ -35,6 +37,20 @@ export type GalleryOpening = {
 
 // A browse move: a number of images (negative is older, positive newer) or straight to an index.
 export type BrowseMove = { by: number } | { to: number };
+
+// A wheel event's deltas, as the DOM reports them. Positive is down/right (newer images).
+export type WheelDelta = {
+  deltaX: number;
+  deltaY: number;
+  // WheelEvent.deltaMode: 0 pixels, 1 lines, 2 pages.
+  deltaMode: number;
+};
+
+// The result of a wheel event: the new state, and how many images it browsed (negative is older).
+export type WheelStep = {
+  state: GalleryNavigation;
+  steps: number;
+};
 
 // The result of a click or Enter/Space: the new state, and the date to ask main to apply, or null
 // when there's nothing to apply (the image is already applied, or the gallery is empty).
