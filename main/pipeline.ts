@@ -54,7 +54,7 @@ export async function runDailyUpdate(deps: RunDailyUpdateDeps): Promise<RunDaily
   }
   // The apply goes out as soon as the target is on disk, while the other downloads carry on.
   const { target } = choice;
-  const applying = target ? applyWhenLanded(target, choice.marksDailyHandled, deps) : Promise.resolve(null);
+  const applying = applyWhenLanded(choice, deps);
   // Awaited below; this only stops an early state-write failure from counting as unhandled meanwhile.
   applying.catch(() => undefined);
 
@@ -135,17 +135,17 @@ async function pickTarget(jobs: ImageJob[], deps: RunDailyUpdateDeps): Promise<T
   const selected = jobs.find((job) => job.metadata.date === state?.selectedDate);
   if (deps.replaceExisting) {
     await markDailyHandled(daily, deps);
-    return { target: selected ?? daily, marksDailyHandled: false };
+    return { target: selected ?? daily };
   }
   const lastHandled = state?.lastHandledDailyDate;
   const isNewDaily = lastHandled === undefined || daily.metadata.date > lastHandled;
   if (isNewDaily && deps.dailyAutoRefresh) {
-    return { target: daily, marksDailyHandled: true };
+    return { target: daily, marksDailyHandled: { replacing: lastHandled } };
   }
   if (isNewDaily) {
     await markDailyHandled(daily, deps);
   }
-  return { target: selected?.replacedStored ? selected : undefined, marksDailyHandled: false };
+  return { target: selected?.replacedStored ? selected : undefined };
 }
 
 async function markDailyHandled(daily: ImageJob, deps: RunDailyUpdateDeps): Promise<void> {
@@ -253,11 +253,11 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): 
 }
 
 // Never rejects for a download failure: that is reported through the job's own `landed` promise.
-async function applyWhenLanded(
-  target: ImageJob,
-  marksDailyHandled: boolean,
-  deps: RunDailyUpdateDeps,
-): Promise<{ outcome: ApplyOutcome } | null> {
+async function applyWhenLanded(choice: TargetChoice, deps: RunDailyUpdateDeps): Promise<{ outcome: ApplyOutcome } | null> {
+  const { target } = choice;
+  if (!target) {
+    return null;
+  }
   let imagePath: string;
   try {
     imagePath = await target.landed;
@@ -272,11 +272,22 @@ async function applyWhenLanded(
   const date = target.metadata.date;
   // Only an applied wallpaper is remembered, so the saved selection always matches the desktop.
   if (outcome.kind === 'applied') {
-    await deps.writeState(deps.dataFolder, marksDailyHandled ? { selectedDate: date, lastHandledDailyDate: date } : { selectedDate: date });
-  } else if (outcome.kind === 'superseded' && marksDailyHandled) {
+    const marker = (await stillMarksDailyHandled(choice, deps)) ? { lastHandledDailyDate: date } : {};
+    await deps.writeState(deps.dataFolder, { selectedDate: date, ...marker });
+  } else if (outcome.kind === 'superseded' && (await stillMarksDailyHandled(choice, deps))) {
     // A newer apply, usually a pick, replaced the daily image's: that choice stands, so the daily image is
     // handled and a later refresh doesn't override the pick with it.
     await deps.writeState(deps.dataFolder, { lastHandledDailyDate: date });
   }
   return { outcome };
+}
+
+// Whether the applied or superseded target becomes the last handled daily date. Not once the marker has moved
+// since the target was chosen: a newer refresh, such as a market switch, wrote it and its date stands.
+async function stillMarksDailyHandled(choice: TargetChoice, deps: RunDailyUpdateDeps): Promise<boolean> {
+  if (!choice.marksDailyHandled) {
+    return false;
+  }
+  const state = await deps.readState(deps.dataFolder);
+  return state?.lastHandledDailyDate === choice.marksDailyHandled.replacing;
 }

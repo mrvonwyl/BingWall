@@ -53,8 +53,9 @@ export type ImageJob = {
 };
 
 // What a refresh applies. `marksDailyHandled` is set when the target is a new daily image: its date becomes the
-// last handled daily date once it is applied.
+// last handled daily date once it is applied (or superseded), as long as the saved marker is still `replacing`,
+// the one this refresh found.
 export type TargetChoice = {
   target: ImageJob | undefined;
-  marksDailyHandled: boolean;
+  marksDailyHandled?: { replacing: string | undefined };
 };
