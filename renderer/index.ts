@@ -517,8 +517,9 @@ function showSettings(next: Settings): void {
   }
 }
 
-// Several settings changes can be in flight at once, and their replies can arrive out of order. Main answers this read only after every change queued before it, so the
-// newest read is the saved settings; an older one that arrives late is ignored.
+// Several settings changes can be in flight at once, and their replies can arrive out of order. Main answers
+// this read only after every change queued before it, so the newest read is the saved settings; an older one
+// that arrives late is ignored.
 async function syncSettings(): Promise<void> {
   const requestId = ++settingsRequestId;
   const latest = await window.bingwall.getSettings();
