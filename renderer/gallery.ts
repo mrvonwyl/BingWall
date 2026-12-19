@@ -10,6 +10,7 @@ import type {
   WheelDelta,
   WheelStep,
 } from "./gallery.models.js";
+import { WHEEL_DELTA_MODE } from "./gallery.models.js";
 
 // The strip's translateX: centres the selected thumbnail in the viewport, clamped at both
 // ends so the strip never leaves empty space beside it.
@@ -57,7 +58,11 @@ const WHEEL_STEP_PX = 100;
 // deltaMode: a notch scrolls three lines (Chromium's 100/3 px a line) or one page.
 const WHEEL_PX_PER_LINE = WHEEL_STEP_PX / 3;
 const WHEEL_PX_PER_PAGE = WHEEL_STEP_PX;
-const WHEEL_PX_PER_MODE = [1, WHEEL_PX_PER_LINE, WHEEL_PX_PER_PAGE];
+const WHEEL_PX_PER_MODE: Readonly<Record<number, number>> = {
+  [WHEEL_DELTA_MODE.pixel]: 1,
+  [WHEEL_DELTA_MODE.line]: WHEEL_PX_PER_LINE,
+  [WHEEL_DELTA_MODE.page]: WHEEL_PX_PER_PAGE,
+};
 
 // Turns a wheel event into browse steps, the same moves as ◀/▶. Never applies a wallpaper.
 export function wheel(state: GalleryNavigation, { deltaX, deltaY, deltaMode }: WheelDelta): WheelStep {

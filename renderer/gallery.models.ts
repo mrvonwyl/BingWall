@@ -41,11 +41,15 @@ export type GalleryOpening = {
 // A browse move: a number of images (negative is older, positive newer) or straight to an index.
 export type BrowseMove = { by: number } | { to: number };
 
+// The units of a wheel event's deltas: WheelEvent.deltaMode's values (the DOM's DOM_DELTA_PIXEL, _LINE and
+// _PAGE), spelt out here because the gallery module doesn't depend on the DOM.
+export const WHEEL_DELTA_MODE = { pixel: 0, line: 1, page: 2 } as const;
+
 // A wheel event's deltas, as the DOM reports them. Positive is down/right (newer images).
 export type WheelDelta = {
   deltaX: number;
   deltaY: number;
-  // WheelEvent.deltaMode: 0 pixels, 1 lines, 2 pages.
+  // One of WHEEL_DELTA_MODE; any other value counts as pixels.
   deltaMode: number;
 };
 
