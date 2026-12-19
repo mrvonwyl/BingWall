@@ -36,8 +36,9 @@ export type Settings = {
 };
 
 export type RefreshResultPayload =
-  // `warning` is set when the refresh went ahead but some images failed to download.
-  | { ok: true; current: CurrentWallpaperPayload; warning?: string }
+  // `wallpaperChanged`: the refresh applied a wallpaper. `warning` is set when the refresh went ahead but
+  // some images failed to download.
+  | { ok: true; current: CurrentWallpaperPayload; wallpaperChanged: boolean; warning?: string }
   | { ok: false; error: string }
   // A newer refresh replaced this one and reports its own result; this one changes nothing.
   | { superseded: true };

@@ -1,5 +1,15 @@
 import "./index.models.js";
-import { stripOffset, thumbnailsToLoad } from "./gallery.js";
+import {
+  activate,
+  applyReplied,
+  browse,
+  click,
+  openNavigation,
+  refreshed,
+  stripOffset,
+  thumbnailsToLoad,
+} from "./gallery.js";
+import type { ApplyRequest, BrowseMove, GalleryNavigation } from "./gallery.models.js";
 import { needsTrimConfirmation } from "./keepAllWallpapers.js";
 import { creditQuery, searchUrl } from "./search.js";
 import { updateNotice, updatesSection } from "./updateNotice.js";
@@ -12,15 +22,17 @@ import type {
   UpdateStatus,
 } from "./index.models.js";
 
-// Seven thumbnails fill the viewport (see .history-thumbnail in index.css). The selection
+// Seven thumbnails fill the viewport (see .history-thumbnail in index.css). The browsed image
 // sits in the middle, so a radius of three viewport widths loads the visible thumbnails and
 // about two and a half viewport widths beyond each edge, ahead of where navigation goes next.
 const THUMBNAILS_PER_VIEW = 7;
 const THUMBNAIL_LOAD_RADIUS = 3 * THUMBNAILS_PER_VIEW;
 
-// Gallery items in chronological order (oldest left, newest right).
+// Gallery items in chronological order (oldest left, newest right), and where the gallery stands:
+// the browsed image (centred and previewed) and the applied one (on the desktop). The gallery module
+// decides every move; this file only turns events into its calls and renders the result.
 let historyItems: HistoryItemPayload[] = [];
-let selectedIndex = -1;
+let nav: GalleryNavigation = openNavigation({ dates: [], currentDate: undefined });
 let applyRequestId = 0;
 let settingsRequestId = 0;
 // What the location and credit links search with; follows the saved setting.
@@ -38,8 +50,8 @@ function byId<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
-function selectedItem(): HistoryItemPayload | undefined {
-  return historyItems[selectedIndex];
+function browsedItem(): HistoryItemPayload | undefined {
+  return historyItems[nav.browsedIndex];
 }
 
 let activeBackdropLayer = 0;
@@ -126,7 +138,10 @@ function renderEmptyState(isEmpty: boolean): void {
   byId("empty-state").hidden = !isEmpty;
 }
 
-async function loadHistory(activeDate: string | undefined): Promise<void> {
+// Rebuilds the gallery from history; `place` puts the browsed and applied images in the new dates.
+async function loadHistory(
+  place: (dates: string[]) => GalleryNavigation,
+): Promise<void> {
   const historyEl = byId("history");
   const stripEl = byId("history-strip");
   const items = await window.bingwall.getHistory();
@@ -137,12 +152,9 @@ async function loadHistory(activeDate: string | undefined): Promise<void> {
     ...historyItems.map((item, index) => buildThumbnail(item, index)),
   );
 
-  const activeIndex = historyItems.findIndex(
-    (item) => item.metadata.date === activeDate,
-  );
-  selectedIndex = activeIndex >= 0 ? activeIndex : historyItems.length - 1;
-
-  renderSelection(false);
+  nav = place(historyItems.map((item) => item.metadata.date));
+  renderApplied();
+  renderBrowsed(false);
 }
 
 function buildThumbnail(
@@ -159,7 +171,7 @@ function buildThumbnail(
     `${item.metadata.title} (${formatDate(item.metadata.date)})`,
   );
 
-  // No src yet: loadNearbyThumbnails sets it once the selection comes near this thumbnail.
+  // No src yet: loadNearbyThumbnails sets it once the browsed image comes near this thumbnail.
   const img = document.createElement("img");
   img.alt = "";
   img.decoding = "async";
@@ -170,43 +182,69 @@ function buildThumbnail(
 
   button.append(img, date);
   button.addEventListener("click", () => {
-    select(index);
+    requestApply(click(nav, index));
   });
 
   return button;
 }
 
-function renderSelection(animate: boolean): void {
-  const stripEl = byId("history-strip");
-  const thumbnails = Array.from(stripEl.children) as HTMLElement[];
+function thumbnailElements(): HTMLElement[] {
+  return Array.from(byId("history-strip").children) as HTMLElement[];
+}
+
+// Shows a new state: the browsed image's highlight and preview only when it moved.
+function navigate(next: GalleryNavigation): void {
+  const moved = next.browsedIndex !== nav.browsedIndex;
+  nav = next;
+  renderApplied();
+  if (moved) {
+    renderBrowsed(true);
+  }
+}
+
+// The "current wallpaper" marker, separate from the browsed highlight (the listbox selection).
+function renderApplied(): void {
+  thumbnailElements().forEach((thumb, index) => {
+    const isApplied = index === nav.appliedIndex;
+    thumb.classList.toggle("applied", isApplied);
+    if (isApplied) {
+      thumb.setAttribute("aria-current", "true");
+    } else {
+      thumb.removeAttribute("aria-current");
+    }
+  });
+}
+
+function renderBrowsed(animate: boolean): void {
+  const thumbnails = thumbnailElements();
 
   thumbnails.forEach((thumb, index) => {
-    const isActive = index === selectedIndex;
+    const isActive = index === nav.browsedIndex;
     thumb.classList.toggle("active", isActive);
     thumb.setAttribute("aria-selected", String(isActive));
   });
 
-  byId<HTMLButtonElement>("history-prev").disabled = selectedIndex <= 0;
+  byId<HTMLButtonElement>("history-prev").disabled = nav.browsedIndex <= 0;
   byId<HTMLButtonElement>("history-next").disabled =
-    selectedIndex >= historyItems.length - 1;
+    nav.browsedIndex >= nav.dates.length - 1;
 
-  const item = selectedItem();
+  const item = browsedItem();
   if (item) {
     renderWallpaperInfo(item.metadata, item.imageUrl);
   }
 
   loadNearbyThumbnails(thumbnails);
-  centerSelection(animate);
+  centerBrowsed(animate);
 }
 
-// Gives the thumbnails near the selection their image, so a large archive doesn't load and
+// Gives the thumbnails near the browsed image their image, so a large archive doesn't load and
 // decode every full-size image when the window opens. Native lazy loading isn't used: the
 // strip is clipped by its viewport and moved with a transform, which leaves it to guess what
 // is near. A thumbnail keeps its image once set, so moving back never reloads it.
 function loadNearbyThumbnails(thumbnails: HTMLElement[]): void {
   const indices = thumbnailsToLoad({
     itemCount: historyItems.length,
-    selectedIndex,
+    selectedIndex: nav.browsedIndex,
     radius: THUMBNAIL_LOAD_RADIUS,
   });
 
@@ -219,12 +257,12 @@ function loadNearbyThumbnails(thumbnails: HTMLElement[]): void {
   }
 }
 
-// Slides the strip so the selected thumbnail sits in the middle of the viewport,
+// Slides the strip so the browsed thumbnail sits in the middle of the viewport,
 // clamped at both ends so the strip never leaves empty space beside it.
-function centerSelection(animate: boolean): void {
+function centerBrowsed(animate: boolean): void {
   const viewportEl = byId("history-viewport");
   const stripEl = byId("history-strip");
-  const active = stripEl.children[selectedIndex] as HTMLElement | undefined;
+  const active = stripEl.children[nav.browsedIndex] as HTMLElement | undefined;
 
   const offset = stripOffset({
     viewportWidth: viewportEl.clientWidth,
@@ -240,77 +278,80 @@ function centerSelection(animate: boolean): void {
   }
 }
 
-// Updates the in-app preview and requests the desktop wallpaper at once. Rapid arrow-key
-// navigation is coalesced by the applier (latest wins), so there's no debounce here.
-function select(index: number): void {
-  const clamped = Math.max(0, Math.min(historyItems.length - 1, index));
-  if (clamped === selectedIndex || historyItems.length === 0) {
-    return;
+// Shows a click's or Enter/Space's new state and asks main to apply its image, if there is one.
+// Rapid clicks are coalesced by the applier (latest wins), so there's no debounce here.
+function requestApply({ state, apply }: ApplyRequest): void {
+  navigate(state);
+  if (apply !== null) {
+    void applyWallpaper(apply);
   }
-
-  selectedIndex = clamped;
-  renderSelection(true);
-  void applySelection();
 }
 
-async function applySelection(): Promise<void> {
-  const item = selectedItem();
-  if (!item) {
-    return;
-  }
-
+async function applyWallpaper(date: string): Promise<void> {
   const requestId = ++applyRequestId;
-  const reply = await window.bingwall.selectWallpaper(item.metadata.date);
+  const reply = await window.bingwall.selectWallpaper(date);
   // Even a stale reply's settings change is already saved, so the settings pane shows it regardless.
   if (reply?.status === "applied" && reply.updatedSettings) {
     void syncSettings();
   }
-  // Stale replies and superseded requests change nothing: a newer request owns the outcome.
-  if (!reply || requestId !== applyRequestId || reply.status === "superseded") {
+  // Stale replies change nothing: the newest request owns the outcome.
+  if (!reply || requestId !== applyRequestId) {
     return;
   }
 
-  if (reply.status === "error") {
+  if (reply.status === "applied") {
+    clearError();
+    renderEmptyState(false);
+  } else if (reply.status === "error") {
     showError(reply.message);
-    // The previous wallpaper and selection stay in place, so move the highlight back to it.
-    const current = await window.bingwall.getCurrentWallpaper();
-    if (requestId === applyRequestId) {
-      await loadHistory(current?.metadata.date);
-    }
-    return;
   }
-
-  clearError();
-  renderEmptyState(false);
+  // Only `applied` moves the marker: after an error the previous wallpaper is still on the desktop.
+  navigate(
+    applyReplied(
+      nav,
+      reply.status === "applied"
+        ? { status: "applied", currentDate: reply.current?.metadata.date }
+        : { status: reply.status },
+    ),
+  );
 }
 
 function renderGalleryControls(): void {
   const viewportEl = byId("history-viewport");
 
+  // Browsing moves through the gallery and previews; only a click or Enter/Space applies.
   byId("history-prev").addEventListener("click", () =>
-    select(selectedIndex - 1),
+    navigate(browse(nav, { by: -1 })),
   );
   byId("history-next").addEventListener("click", () =>
-    select(selectedIndex + 1),
+    navigate(browse(nav, { by: 1 })),
   );
 
   viewportEl.addEventListener("keydown", (event) => {
-    const targets: Record<string, number> = {
-      ArrowLeft: selectedIndex - 1,
-      ArrowRight: selectedIndex + 1,
-      Home: 0,
-      End: historyItems.length - 1,
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) {
+        requestApply(activate(nav));
+      }
+      return;
+    }
+
+    const moves: Record<string, BrowseMove> = {
+      ArrowLeft: { by: -1 },
+      ArrowRight: { by: 1 },
+      Home: { to: 0 },
+      End: { to: nav.dates.length - 1 },
     };
-    const target = targets[event.key];
-    if (target === undefined) {
+    const move = moves[event.key];
+    if (move === undefined) {
       return;
     }
 
     event.preventDefault();
-    select(target);
+    navigate(browse(nav, move));
   });
 
-  new ResizeObserver(() => centerSelection(false)).observe(viewportEl);
+  new ResizeObserver(() => centerBrowsed(false)).observe(viewportEl);
 }
 
 function renderSettingsPane(): void {
@@ -396,7 +437,10 @@ async function handleRefreshResult(
   }
 
   renderEmptyState(!result.current);
-  await loadHistory(result.current?.metadata.date);
+  const currentDate = result.current?.metadata.date;
+  await loadHistory((dates) =>
+    refreshed(nav, { dates, currentDate, wallpaperChanged: result.wallpaperChanged }),
+  );
 }
 
 function renderRefreshButton(): void {
@@ -421,7 +465,7 @@ function renderDownloadButton(): void {
 
   button.addEventListener("click", () => {
     void (async () => {
-      const date = selectedItem()?.metadata.date;
+      const date = browsedItem()?.metadata.date;
       if (!date) {
         return;
       }
@@ -454,7 +498,7 @@ function showSettings(next: Settings): void {
 
   if (next.searchEngine !== searchEngine) {
     searchEngine = next.searchEngine;
-    const item = selectedItem();
+    const item = browsedItem();
     if (item) {
       renderSearchLinks(item.metadata);
     }
@@ -674,7 +718,9 @@ async function render(): Promise<void> {
   await renderUpdates();
   // The only known limitation is Windows' accent colour, so the section is Windows-only.
   document.getElementById("known-limitations")!.hidden = window.bingwall.platform !== "win32";
-  await loadHistory(current?.metadata.date);
+  await loadHistory((dates) =>
+    openNavigation({ dates, currentDate: current?.metadata.date }),
+  );
   await renderSettings();
   await renderDataFolder();
   renderRefreshButton();
