@@ -214,6 +214,24 @@ describe("gallery navigation", () => {
       expect(state).toMatchObject({ browsedIndex: 2, appliedIndex: 2 });
     });
 
+    it("requests the applied image when it is clicked while another image's apply is pending, so the last click wins", () => {
+      const pending = click(opened, 0).state;
+      const { state, apply } = click(pending, 2);
+      expect(apply).toBe("2026-12-03");
+      expect(state).toMatchObject({ browsedIndex: 2, appliedIndex: 2 });
+    });
+
+    it("requests nothing again when the applied image is clicked once main answered the pending apply", () => {
+      const answered = applyReplied(click(opened, 0).state, { status: "error" });
+      expect(click(answered, 2).apply).toBeNull();
+    });
+
+    it("still requests the applied image when it is clicked while an apply is pending across a refresh", () => {
+      const pending = click(opened, 0).state;
+      const afterRefresh = refreshed(pending, { dates: DATES, currentDate: "2026-12-03", wallpaperChanged: false });
+      expect(click(afterRefresh, 2).apply).toBe("2026-12-03");
+    });
+
     it("requests an apply of the browsed image on Enter/Space", () => {
       const { state, apply } = activate(browse(opened, { by: 1 }));
       expect(apply).toBe("2026-12-04");

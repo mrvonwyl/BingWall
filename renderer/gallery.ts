@@ -41,6 +41,7 @@ export function openNavigation({ dates, currentDate }: GalleryOpening): GalleryN
     browsedIndex: appliedIndex >= 0 ? appliedIndex : dates.length - 1,
     appliedIndex,
     wheelAccumulator: 0,
+    applyPending: false,
   };
 }
 
@@ -73,12 +74,13 @@ export function wheel(state: GalleryNavigation, { deltaX, deltaY, deltaMode }: W
   return { state: next, steps: next.browsedIndex - state.browsedIndex };
 }
 
-// A thumbnail click: browses to it and asks to apply it, unless it is already the applied image.
+// A thumbnail click: browses to it and asks to apply it, unless it is already the applied image. While
+// another apply is pending, the applied image is asked for too, so the last click ends on the desktop.
 export function click(state: GalleryNavigation, index: number): ApplyRequest {
   const next = browse(state, { to: index });
   const date = next.dates[next.browsedIndex];
-  const apply = date !== undefined && next.browsedIndex !== next.appliedIndex ? date : null;
-  return { state: next, apply };
+  const apply = date !== undefined && (next.browsedIndex !== next.appliedIndex || next.applyPending) ? date : null;
+  return { state: apply === null ? next : { ...next, applyPending: true }, apply };
 }
 
 // Enter/Space on the gallery: asks to apply the browsed image, unless it is already the applied image.
@@ -86,19 +88,22 @@ export function activate(state: GalleryNavigation): ApplyRequest {
   return click(state, state.browsedIndex);
 }
 
-// Only a successful apply moves the applied marker. A failed or superseded one changes nothing: the
-// desktop still shows the previous wallpaper, and the browsed image stays where the user put it.
+// The newest request is answered, so no apply is pending. Only a successful apply moves the applied
+// marker. A failed or superseded one leaves it: the desktop still shows the previous wallpaper, and the
+// browsed image stays where the user put it.
 export function applyReplied(state: GalleryNavigation, outcome: ApplyOutcome): GalleryNavigation {
+  const answered = { ...state, applyPending: false };
   if (outcome.status !== "applied") {
-    return state;
+    return answered;
   }
-  return { ...state, appliedIndex: indexOfDate(state.dates, outcome.currentDate) };
+  return { ...answered, appliedIndex: indexOfDate(state.dates, outcome.currentDate) };
 }
 
 // The applied marker follows the reported wallpaper. The browsed image stays on its date, unless the
 // refresh changed the wallpaper or that date left the gallery: then it moves as when the gallery opens.
+// A pending apply stays pending: its reply is still to come.
 export function refreshed(state: GalleryNavigation, outcome: RefreshOutcome): GalleryNavigation {
-  const opened = openNavigation(outcome);
+  const opened = { ...openNavigation(outcome), applyPending: state.applyPending };
   const browsedIndex = indexOfDate(outcome.dates, state.dates[state.browsedIndex]);
   if (outcome.wallpaperChanged || browsedIndex < 0) {
     return { ...state, ...opened };

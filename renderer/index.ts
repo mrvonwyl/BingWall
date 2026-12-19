@@ -292,7 +292,12 @@ async function applyWallpaper(date: string): Promise<void> {
   const requestId = ++applyRequestId;
   const reply = await window.bingwall.selectWallpaper(date);
   // Stale replies change nothing: the newest request owns the outcome.
-  if (!reply || requestId !== applyRequestId) {
+  if (requestId !== applyRequestId) {
+    return;
+  }
+  if (!reply) {
+    // The date left history, so nothing was applied: like a superseded apply, it only answers the request.
+    navigate(applyReplied(nav, { status: "superseded" }));
     return;
   }
 

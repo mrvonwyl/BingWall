@@ -27,6 +27,9 @@ export type GalleryNavigation = {
   appliedIndex: number;
   // Wheel travel in pixels (negative is older) not yet turned into a browse step.
   wheelAccumulator: number;
+  // An apply request is out and main hasn't answered the newest one yet, so the desktop may still change
+  // away from the applied image.
+  applyPending: boolean;
 };
 
 export type GalleryOpening = {
@@ -53,7 +56,8 @@ export type WheelStep = {
 };
 
 // The result of a click or Enter/Space: the new state, and the date to ask main to apply, or null
-// when there's nothing to apply (the image is already applied, or the gallery is empty).
+// when there's nothing to apply (the image is already applied with no other apply pending, or the gallery
+// is empty).
 export type ApplyRequest = {
   state: GalleryNavigation;
   apply: string | null;
